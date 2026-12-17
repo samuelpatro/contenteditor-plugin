@@ -19,6 +19,103 @@ ContentTools.Tools.Bold.tagName = 'strong';
 ContentTools.Tools.Italic.tagName = 'em';
 
 /*
+* Allow empty paragraphs
+*/
+var emptyParagraphsEnabled = false;
+function enableEmptyParagraphs() {
+    if (emptyParagraphsEnabled) {
+        return;
+    }
+    emptyParagraphsEnabled = true;
+
+    var originalBlur = ContentEdit.Text.prototype.blur;
+    ContentEdit.Text.prototype.blur = function () {
+        if (this.tagName() === 'p' && !this.isFixed()) {
+            if (this.isMounted()) {
+                this._syncContent();
+                if (!document.documentMode && !/Edge/.test(navigator.userAgent)) {
+                    this._domElement.blur();
+                }
+                this._domElement.removeAttribute('contenteditable');
+            }
+            return ContentEdit.Element.prototype.blur.call(this);
+        }
+        return originalBlur.call(this);
+    };
+
+    var originalKeyReturn = ContentEdit.Text.prototype._keyReturn;
+    ContentEdit.Text.prototype._keyReturn = function (ev) {
+        if (this.tagName() !== 'p' || this.isFixed()) {
+            return originalKeyReturn.call(this, ev);
+        }
+
+        ev.preventDefault();
+
+        var selection = ContentSelect.Range.query(this._domElement);
+        var tip = this.content.substring(0, selection.get()[0]);
+        var tail = this.content.substring(selection.get()[1]);
+
+        if (ev.shiftKey ^ ContentEdit.PREFER_LINE_BREAKS) {
+            var insertAt = selection.get()[0];
+            var lineBreakStr = '<br>';
+            if (this.content.length() === insertAt) {
+                if (this.content.length() === 0 || !this.content.characters[insertAt - 1].isTag('br')) {
+                    lineBreakStr = '<br><br>';
+                }
+            }
+            this.content = this.content.insert(
+                insertAt,
+                new HTMLString.String(lineBreakStr, true),
+                true
+            );
+            this.updateInnerHTML();
+            insertAt += 1;
+            selection = new ContentSelect.Range(insertAt, insertAt);
+            selection.select(this.domElement());
+            this.taint();
+            return;
+        }
+
+        if (this.can('spawn')) {
+            this.content = tip.trim();
+            this.updateInnerHTML();
+
+            var element = new this.constructor('p', {}, tail.trim());
+            this.parent().attach(element, this.parent().children.indexOf(this) + 1);
+            element.focus();
+            selection = new ContentSelect.Range(0, 0);
+            selection.select(element.domElement());
+            this.taint();
+        }
+    };
+
+    var originalHtml = ContentEdit.Text.prototype.html;
+    ContentEdit.Text.prototype.html = function (indent) {
+        if (this.tagName() === 'p' && !this.isFixed()) {
+            if (indent == null) {
+                indent = '';
+            }
+            if (!this._lastCached || this._lastCached < this._modified) {
+                var content = ContentEdit.TRIM_WHITESPACE
+                    ? this.content.copy().trim()
+                    : this.content.copy();
+                content.optimize();
+                this._lastCached = Date.now();
+                this._cached = content.html();
+            }
+            var le = ContentEdit.LINE_ENDINGS;
+            var attrs = this._attributesToString();
+            var keepEmpty = !this.parent() || this.parent().children.length > 1;
+            var inner = this._cached || (keepEmpty ? '<br>' : '');
+            return '' + indent + '<' + this._tagName + attrs + '>' + le +
+                indent + ContentEdit.INDENT + inner + le +
+                indent + '</' + this._tagName + '>';
+        }
+        return originalHtml.call(this, indent);
+    };
+}
+
+/*
 * Save event
 */
 editor.addEventListener('saved', function (ev) {

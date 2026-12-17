@@ -17,6 +17,12 @@ tabs:
             label: samuell.contenteditor::lang.settings.image_folder
             commentAbove: samuell.contenteditor::lang.settings.image_folder_comment
             default: 'contenteditor'
+        allow_empty_paragraphs:
+            tab: samuell.contenteditor::lang.settings.main_settings
+            span: right
+            label: samuell.contenteditor::lang.settings.allow_empty_paragraphs
+            type: switch
+            default: false
 
         ####
         style_palettes:

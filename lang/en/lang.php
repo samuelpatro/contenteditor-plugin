@@ -14,6 +14,7 @@ return [
         'permissions_comment' => 'Show Content Editor only for',
         'image_folder' => 'Images folder name',
         'image_folder_comment' => 'Upload images in MediaLibrary folder',
+        'allow_empty_paragraphs' => 'Allow empty paragraphs',
         'name' => 'Name',
         'class' => 'Class',
         'allowed_tags' => 'Allowed tags',

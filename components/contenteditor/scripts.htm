@@ -19,6 +19,11 @@
                     'remove'
                 ]
             ]);
+            {% if __SELF__.allowEmptyParagraphs %}
+                if (typeof enableEmptyParagraphs === 'function') {
+                    enableEmptyParagraphs();
+                }
+            {% endif %}
         /* CONTENT EDITOR SCRIPT END */
         });
     </script>
