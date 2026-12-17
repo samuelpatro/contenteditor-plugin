@@ -73,3 +73,11 @@
     - Add multilingual locale folder hierarchy option for RainLab.Translate
     - Allow inserting images by URL in image dialog
     - Integrate Media Library browser and folder uploads into image dialog
+2.1.0:
+    - Upgrade bundled ContentTools from 1.3.2 to 1.6.16 (HTML copy/paste, drag/clone, fixture and link fixes)
+    - Rewrite frontend source in modular TypeScript bundled with Bun
+    - Add CSRF token verification on image upload and save endpoints
+    - Add subdirectory install support and Turbo navigation region syncing
+    - Deduplicate uploaded image filenames on collision and guard empty save filenames
+    - Add 14 new backend translations (16 locales total) and localize plugin, permissions, and component inspector labels
+    - Add automated PHP and TypeScript test suites and GitHub Actions CI
