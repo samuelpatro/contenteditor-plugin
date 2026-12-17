@@ -23,6 +23,13 @@ tabs:
             label: samuell.contenteditor::lang.settings.allow_empty_paragraphs
             type: switch
             default: false
+        locale_structure:
+            tab: samuell.contenteditor::lang.settings.main_settings
+            span: right
+            label: samuell.contenteditor::lang.settings.locale_structure
+            commentAbove: samuell.contenteditor::lang.settings.locale_structure_comment
+            type: dropdown
+            default: 'suffix'
 
         ####
         style_palettes:

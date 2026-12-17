@@ -45,6 +45,15 @@ Inside `welcome.htm`:
 
 Variables are substituted for visitors while raw `{variable}` placeholders stay intact in editor mode so saving does not overwrite them.
 
+##### Multilingual file structure
+
+When RainLab.Translate is installed, you can choose how translated content files are organized in Content Editor Settings:
+
+* Filename suffix (default): `myfile.{locale}.htm` and `myfolder/myfile.{locale}.htm`
+* Locale folder: `{locale}/myfile.htm` and `{locale}/myfolder/myfile.htm`
+
+In locale folder mode, missing translations automatically fall back to any existing legacy suffix file, the default locale folder file, and then the base file path.
+
 ##### Tools list
 
 * `bold`           => Bold (b)

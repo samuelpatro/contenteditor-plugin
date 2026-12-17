@@ -169,11 +169,13 @@ class ContentEditor extends ComponentBase
 
     public function getFile($variables = [])
     {
-        if (Content::load($this->getTheme(), $this->file)) {
-            return $this->renderContent($this->file, $variables);
-        } elseif (Content::load($this->getTheme(), $this->defaultFile)) { // if no locale file exists -> render the default, without language suffix
-            return $this->renderContent($this->defaultFile, $variables);
-        } elseif ($this->file && $this->placeholder !== '' && $this->placeholder !== null) {
+        foreach ($this->getFileCandidates() as $candidate) {
+            if (Content::load($this->getTheme(), $candidate)) {
+                return $this->renderContent($candidate, $variables);
+            }
+        }
+
+        if ($this->file && $this->placeholder !== '' && $this->placeholder !== null) {
             return $this->createPlaceholderFile($variables);
         }
 
@@ -226,6 +228,28 @@ class ContentEditor extends ComponentBase
         return $variables;
     }
 
+    protected function getFileCandidates()
+    {
+        $candidates = [$this->file];
+
+        if ($this->translateExists() && $this->useLocaleFolders() && !empty($this->defaultFile)) {
+            $translate = Translator::instance();
+            $locale = $translate->getLocale();
+            $defaultLocale = $translate->getDefaultLocale();
+
+            // Fall back to legacy suffix file for the active locale before falling back to default locale
+            $candidates[] = $this->addLocaleSuffix($this->defaultFile, $locale);
+
+            if ($locale !== $defaultLocale) {
+                $candidates[] = $this->addLocaleFolder($this->defaultFile, $defaultLocale);
+            }
+        }
+
+        $candidates[] = $this->defaultFile;
+
+        return array_values(array_unique(array_filter($candidates)));
+    }
+
     public function setFile($file)
     {
         // Compatability with RainLab.Translate
@@ -238,9 +262,24 @@ class ContentEditor extends ComponentBase
 
     public function setTranslateFile($file)
     {
+        if (empty($file)) {
+            return $file;
+        }
+
         $translate = Translator::instance();
         $defaultLocale = $translate->getDefaultLocale();
         $locale = $translate->getLocale();
+
+        if ($this->useLocaleFolders()) {
+            $localizedFile = $this->addLocaleFolder($file, $locale);
+
+            // Preserve compatibility with RainLab.StaticPage and existing root default-locale files
+            if ($locale === $defaultLocale && !$this->fileExists($localizedFile) && $this->fileExists($file)) {
+                return $file;
+            }
+
+            return $localizedFile;
+        }
 
         // Compability with Rainlab.StaticPage
         // StaticPages content does not append default locale to file.
@@ -248,7 +287,39 @@ class ContentEditor extends ComponentBase
             return $file;
         }
 
-        return substr_replace($file, '.' . $locale, strrpos($file, '.'), 0);
+        return $this->addLocaleSuffix($file, $locale);
+    }
+
+    protected function useLocaleFolders()
+    {
+        return Settings::get('locale_structure', Settings::LOCALE_STRUCTURE_SUFFIX) === Settings::LOCALE_STRUCTURE_FOLDER;
+    }
+
+    protected function addLocaleFolder($file, $locale)
+    {
+        $normalizedFile = ltrim($file, '/');
+
+        if ($normalizedFile === '') {
+            return $file;
+        }
+
+        if (strpos($normalizedFile, $locale . '/') === 0) {
+            return $normalizedFile;
+        }
+
+        return $locale . '/' . $normalizedFile;
+    }
+
+    protected function addLocaleSuffix($file, $locale)
+    {
+        $lastSlash = strrpos($file, '/');
+        $lastDot = strrpos($file, '.');
+
+        if ($lastDot !== false && ($lastSlash === false ? $lastDot > 0 : $lastDot > $lastSlash + 1)) {
+            return substr_replace($file, '.' . $locale, $lastDot, 0);
+        }
+
+        return $file . '.' . $locale;
     }
 
     public function checkEditor()
