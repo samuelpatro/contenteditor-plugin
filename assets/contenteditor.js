@@ -24,11 +24,15 @@ ContentTools.Tools.Italic.tagName = 'em';
 editor.addEventListener('saved', function (ev) {
 
     this.busy(true);
-    regions = ev.detail().regions;
+    var regions = ev.detail().regions;
 
-    for (name in regions) {
+    for (var name in regions) {
         if (regions.hasOwnProperty(name)) {
-            var component = document.querySelector('*[data-file="' + name + '"]').dataset.component; // check for component name
+            var regionElement = document.querySelector('[data-file="' + name + '"]');
+            if (!regionElement) {
+                continue;
+            }
+            var component = regionElement.dataset.component; // check for component name
             oc.ajax(component, {
                 data: {
                     file: name,
@@ -48,19 +52,37 @@ editor.addEventListener('saved', function (ev) {
 /*
 * Fixture focus
 */
+var defaultTools = null;
 ContentEdit.Root.get().bind('focus', function (element) {
-    var dataTools = element._parent._domElement.dataset.tools
+    if (!element || typeof element.closest !== 'function') {
+        return;
+    }
+
+    if (defaultTools === null) {
+        defaultTools = editor.toolbox().tools();
+    }
+
+    var region = element.closest(function (node) {
+        return node.type() === 'Region' || node.type() === 'Fixture';
+    });
+    var dataTools = region && region.domElement() ? region.domElement().dataset.tools : undefined;
+    if (typeof dataTools === 'string') {
+        dataTools = dataTools.trim();
+    }
+
     var tools;
     switch (dataTools) {
         case '':
         case undefined:
-            tools = editor._toolbox._tools;
+            tools = defaultTools;
             break;
         case '*':
             tools = ContentTools.DEFAULT_TOOLS;
             break;
         default:
-            tools = [dataTools ? dataTools.split(',') : ''];
+            tools = [dataTools.split(',').map(function (tool) {
+                return tool.trim();
+            }).filter(Boolean)];
     }
     if (element.isFixed()) tools = dataTools !== '*' ? tools : [['undo', 'redo', 'remove']];
     if (editor.toolbox().tools() !== tools) editor.toolbox().tools(tools);

@@ -1,4 +1,4 @@
-{% if __SELF__.fixture %}<{{ __SELF__.fixture }} {% if __SELF__.class %}class="{{ __SELF__.class }}"{% endif %}>{% endif %}
+{% if __SELF__.fixture %}<{{ __SELF__.fixture }}{% if __SELF__.class %} class="{{ __SELF__.class }}"{% endif %}>{% endif %}
     {{ content|raw }}
 {% if __SELF__.fixture %}</{{ __SELF__.fixture }}>{% endif %}
 

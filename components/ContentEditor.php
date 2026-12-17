@@ -23,6 +23,17 @@ class ContentEditor extends ComponentBase
 
     public $renderCount;
 
+    protected $defaultProperties;
+
+    public function setProperties($properties)
+    {
+        if ($this->id !== null && $this->defaultProperties === null) {
+            $this->defaultProperties = $this->getProperties();
+        }
+
+        parent::setProperties($properties);
+    }
+
     public function componentDetails()
     {
         return [
@@ -76,14 +87,18 @@ class ContentEditor extends ComponentBase
             $this->addJs('assets/content-tools.min.js', ['defer' => true]);
             $this->addJs('assets/contenteditor.js', ['defer' => true]);
 
-            // Add scripts only once
-            $this->renderPartial('@scripts.htm');
+            // Add scripts only once per page across all component instances
+            if (empty($this->page['contentEditorScriptsLoaded'])) {
+                $this->page['contentEditorScriptsLoaded'] = true;
+                $this->renderPartial('@scripts.htm');
+            }
         }
     }
 
     public function onRender()
     {
-        $this->renderCount = $this->page['renderCount'] += 1;
+        $renderCount = max((int) $this->renderCount, (int) ($this->page['renderCount'] ?? 0)) + 1;
+        $this->renderCount = $this->page['renderCount'] = $renderCount;
 
         $this->defaultFile = $this->property('file');
         $this->file = $this->setFile($this->property('file'));
@@ -91,14 +106,22 @@ class ContentEditor extends ComponentBase
         $this->tools = $this->property('tools');
         $this->class = $this->property('class');
 
-        $content = $this->getFile();
+        try {
+            if ($this->checkEditor()) {
+                $this->content = $this->getFile();
 
-        if ($this->checkEditor()) {
-            $this->content = $content;
-        } else {
-            return Cache::remember('contenteditor::content-' . $this->file, now()->addHours(24), function () use ($content) {
-                return $this->renderPartial('@render.htm', ['content' => $content]);
+                return $this->renderPartial('@default.htm');
+            }
+
+            $content = Cache::remember('contenteditor::content-' . $this->file, now()->addHours(24), function () {
+                return $this->getFile();
             });
+
+            return $this->renderPartial('@render.htm', ['content' => $content]);
+        } finally {
+            if ($this->defaultProperties !== null) {
+                parent::setProperties($this->defaultProperties);
+            }
         }
     }
 
