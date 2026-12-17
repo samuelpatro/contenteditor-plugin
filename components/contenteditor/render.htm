@@ -4,6 +4,6 @@
 
 {% if __SELF__.renderCount == 1 %}
     {% put styles  %}
-        <link rel="stylesheet" href="/contenteditor/styles">
+        <link rel="stylesheet" href="{{ '/contenteditor/styles'|app }}">
     {% endput %}
 {% endif %}

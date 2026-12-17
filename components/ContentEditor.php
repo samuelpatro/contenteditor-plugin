@@ -9,6 +9,8 @@ use Cms\Classes\Content;
 use File;
 use RainLab\Translate\Classes\Translator;
 use Samuell\ContentEditor\Models\Settings;
+use Session;
+use Url;
 
 class ContentEditor extends ComponentBase
 {
@@ -22,6 +24,8 @@ class ContentEditor extends ComponentBase
     public $buttons;
     public $palettes;
     public $allowEmptyParagraphs;
+    public $baseUrl;
+    public $csrfToken;
 
     public $renderCount = 0;
 
@@ -39,8 +43,8 @@ class ContentEditor extends ComponentBase
     public function componentDetails(): array
     {
         return [
-            'name' => 'Content Editor',
-            'description' => 'Edit your front-end content in page.'
+            'name' => 'samuell.contenteditor::lang.component.name',
+            'description' => 'samuell.contenteditor::lang.component.description'
         ];
     }
 
@@ -48,29 +52,29 @@ class ContentEditor extends ComponentBase
     {
         return [
             'file' => [
-                'title' => 'Content file',
-                'description' => 'Content block filename to edit, optional',
+                'title' => 'samuell.contenteditor::lang.component.file_title',
+                'description' => 'samuell.contenteditor::lang.component.file_description',
                 'default' => '',
                 'type' => 'dropdown'
             ],
             'fixture' => [
-                'title' => 'Content block tag with disabled toolbox',
-                'description' => 'Fixed name for content block, useful for inline texts (headers, spans...)',
+                'title' => 'samuell.contenteditor::lang.component.fixture_title',
+                'description' => 'samuell.contenteditor::lang.component.fixture_description',
                 'default' => ''
             ],
             'tools' => [
-                'title' => 'List of enabled tools',
-                'description' => 'List of enabled tools for selected content (for all use *)',
+                'title' => 'samuell.contenteditor::lang.component.tools_title',
+                'description' => 'samuell.contenteditor::lang.component.tools_description',
                 'default' => ''
             ],
             'class' => [
-                'title' => 'CSS classes',
-                'description' => 'CSS class or classes that should be applied to the content block when rendered',
+                'title' => 'samuell.contenteditor::lang.component.class_title',
+                'description' => 'samuell.contenteditor::lang.component.class_description',
                 'default' => ''
             ],
             'placeholder' => [
-                'title' => 'Placeholder',
-                'description' => 'Initial text or HTML used to create the content file if it does not exist yet',
+                'title' => 'samuell.contenteditor::lang.component.placeholder_title',
+                'description' => 'samuell.contenteditor::lang.component.placeholder_description',
                 'default' => ''
             ],
         ];
@@ -88,6 +92,8 @@ class ContentEditor extends ComponentBase
             $this->buttons = Settings::get('enabled_buttons');
             $this->palettes = Settings::get('style_palettes');
             $this->allowEmptyParagraphs = (bool) Settings::get('allow_empty_paragraphs', false);
+            $this->baseUrl = Url::to('/contenteditor');
+            $this->csrfToken = Session::token();
 
             // put content tools js + css
             $this->addCss('assets/content-tools.min.css');
@@ -146,8 +152,10 @@ class ContentEditor extends ComponentBase
     public function onSave(): void
     {
         if ($this->checkEditor()) {
-
             $fileName = post('file');
+            if (!is_string($fileName) || trim($fileName) === '') {
+                return;
+            }
 
             if ($load = Content::load($this->getTheme(), $fileName)) {
                 $fileContent = $load; // load existed content file

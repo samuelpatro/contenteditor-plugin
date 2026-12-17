@@ -1,16 +1,23 @@
 {% put scripts %}
     <script type="text/javascript">
         /* CONTENT EDITOR SCRIPT START */
+        window.contentEditorConfig = {
+            baseUrl: {{ __SELF__.baseUrl|json_encode()|raw }},
+            csrfToken: {{ __SELF__.csrfToken|json_encode()|raw }}
+        };
         (function () {
             function initContentEditorConfig() {
                 if (typeof ContentTools === 'undefined' || typeof editor === 'undefined') {
                     return;
                 }
-                ContentTools.StylePalette.add([
-                    {% for style in __SELF__.palettes %}
-                        new ContentTools.Style({{ (style.name ?: style.class)|json_encode()|raw }}, {{ style.class|json_encode()|raw }}, {{ style.allowed_tags|json_encode()|raw }}),
-                    {% endfor %}
-                ]);
+                if (!window.__contentEditorPalettesLoaded) {
+                    window.__contentEditorPalettesLoaded = true;
+                    ContentTools.StylePalette.add([
+                        {% for style in __SELF__.palettes %}
+                            new ContentTools.Style({{ (style.name ?: style.class)|json_encode()|raw }}, {{ style.class|json_encode()|raw }}, {{ style.allowed_tags|json_encode()|raw }}),
+                        {% endfor %}
+                    ]);
+                }
                 editor.toolbox().tools([
                     [
                         {% for value in __SELF__.buttons %}
@@ -23,6 +30,9 @@
                         'remove'
                     ]
                 ]);
+                if (typeof editor.syncRegions === 'function') {
+                    editor.syncRegions();
+                }
                 {% if __SELF__.allowEmptyParagraphs %}
                     if (typeof enableEmptyParagraphs === 'function') {
                         enableEmptyParagraphs();
@@ -45,5 +55,5 @@
     </script>
 {% endput %}
 {% put styles %}
-    <link rel="stylesheet" href="/contenteditor/styles">
+    <link rel="stylesheet" href="{{ '/contenteditor/styles'|app }}">
 {% endput %}

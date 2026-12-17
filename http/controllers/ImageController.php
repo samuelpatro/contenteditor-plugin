@@ -61,7 +61,6 @@ class ImageController extends Controller
                 ? (string) $folder
                 : (string) Settings::get('image_folder', 'contenteditor');
             $path = MediaLibrary::validatePath($path);
-            $targetPath = rtrim($path, '/') . '/' . $fileName;
 
             $realPath = trim((string) $uploadedFile->getRealPath()) === ''
                 ? $uploadedFile->getPath() . DIRECTORY_SEPARATOR . $uploadedFile->getFileName()
@@ -74,15 +73,19 @@ class ImageController extends Controller
 
             [$width, $height] = $imageSize;
 
-            MediaLibrary::instance()->put(
+            $mediaLibrary = MediaLibrary::instance();
+            $targetPath = $this->resolveUniqueFilePath($mediaLibrary, $path, $fileName);
+            $storedFileName = basename($targetPath);
+
+            $mediaLibrary->put(
                 $targetPath,
                 File::get($realPath)
             );
 
             return Response::json([
-                'url' => MediaLibrary::instance()->getPathUrl($targetPath),
+                'url' => $mediaLibrary->getPathUrl($targetPath),
                 'filePath' => $targetPath,
-                'filename' => $fileName,
+                'filename' => $storedFileName,
                 'size' => [
                     $width,
                     $height
@@ -205,5 +208,30 @@ class ImageController extends Controller
         $clean = Str::slug($name);
 
         return $clean !== '' ? $clean : 'image';
+    }
+
+    /**
+     * Avoid silently overwriting an existing Media Library file on name collision.
+     */
+    protected function resolveUniqueFilePath(MediaLibrary $mediaLibrary, string $directory, string $fileName): string
+    {
+        $prefix = rtrim($directory, '/');
+        $candidate = $prefix . '/' . $fileName;
+
+        if (!$mediaLibrary->exists($candidate)) {
+            return $candidate;
+        }
+
+        $base = pathinfo($fileName, PATHINFO_FILENAME);
+        $ext = pathinfo($fileName, PATHINFO_EXTENSION);
+        $suffix = $ext !== '' ? '.' . $ext : '';
+        $counter = 1;
+
+        do {
+            $candidate = $prefix . '/' . $base . '-' . $counter . $suffix;
+            $counter++;
+        } while ($mediaLibrary->exists($candidate));
+
+        return $candidate;
     }
 }
