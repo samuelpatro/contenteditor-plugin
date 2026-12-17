@@ -23,10 +23,11 @@ http://octobercms.com/plugin/samuell-contenteditor
 * fixture - Fixed name for content block, useful for inline texts (headers, spans...)
 * tools - List of enabled tools, comma separated (for all default tools use `*` or leave empty to get all tools defined in settings of Content Editor)
 * class - Class for element, mostly useful for fixtures
+* placeholder - Initial text or HTML used to create the content file when it does not exist yet
 
 *Example:*
 ```twig
-{% component 'contenteditor' file="filename_in_content.htm" fixture="h3" tools="bold,italic" class="my-class" %}
+{% component 'contenteditor' file="filename_in_content.htm" fixture="h3" tools="bold,italic" class="my-class" placeholder="Initial heading" %}
 ```
 
 ##### Tools list

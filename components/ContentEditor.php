@@ -18,6 +18,7 @@ class ContentEditor extends ComponentBase
     public $fixture;
     public $tools;
     public $class;
+    public $placeholder;
     public $buttons;
     public $palettes;
 
@@ -66,6 +67,11 @@ class ContentEditor extends ComponentBase
                 'description' => 'CSS class or classes that should be applied to the content block when rendered',
                 'default' => ''
             ],
+            'placeholder' => [
+                'title' => 'Placeholder',
+                'description' => 'Initial text or HTML used to create the content file if it does not exist yet',
+                'default' => ''
+            ],
         ];
     }
 
@@ -105,6 +111,10 @@ class ContentEditor extends ComponentBase
         $this->fixture = $this->property('fixture');
         $this->tools = $this->property('tools');
         $this->class = $this->property('class');
+        $this->placeholder = $this->property('placeholder');
+
+        // Reset placeholder so it does not leak to subsequent component blocks on the same page
+        $this->setProperty('placeholder', '');
 
         try {
             if ($this->checkEditor()) {
@@ -155,9 +165,43 @@ class ContentEditor extends ComponentBase
             return $this->renderContent($this->file);
         } elseif (Content::load($this->getTheme(), $this->defaultFile)) { // if no locale file exists -> render the default, without language suffix
             return $this->renderContent($this->defaultFile);
+        } elseif ($this->file && $this->placeholder !== '' && $this->placeholder !== null) {
+            return $this->createPlaceholderFile();
         }
 
         return '';
+    }
+
+    protected function createPlaceholderFile()
+    {
+        $markup = $this->formatPlaceholder($this->placeholder);
+
+        $fileContent = Content::inTheme($this->getTheme());
+        $fileContent->fill([
+            'fileName' => $this->file,
+            'markup' => $markup,
+        ]);
+        $fileContent->save();
+
+        Cache::forget('contenteditor::content-' . $this->file);
+
+        return $this->renderContent($this->file);
+    }
+
+    protected function formatPlaceholder($placeholder)
+    {
+        $placeholder = (string) $placeholder;
+
+        if ($this->fixture) {
+            return $placeholder;
+        }
+
+        $extension = strtolower(pathinfo($this->file, PATHINFO_EXTENSION));
+        if (in_array($extension, ['', 'htm', 'html'], true) && strip_tags($placeholder) === $placeholder) {
+            return '<p>' . $placeholder . '</p>';
+        }
+
+        return $placeholder;
     }
 
     public function setFile($file)
