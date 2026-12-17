@@ -3,9 +3,30 @@
 return [
     'plugin' => [
         'name' => 'Content Editor',
-        'description' => 'Front-end content editor'
+        'description' => 'Front-end content editor',
+    ],
+    'permissions' => [
+        'tab' => 'Content Editor',
+        'editor' => 'Allow to use content editor on frontend',
+        'access_settings' => 'Access content editor settings',
+    ],
+    'component' => [
+        'name' => 'Content Editor',
+        'description' => 'Edit your front-end content in page.',
+        'file_title' => 'Content file',
+        'file_description' => 'Content block filename to edit, optional',
+        'fixture_title' => 'Content block tag with disabled toolbox',
+        'fixture_description' => 'Fixed name for content block, useful for inline texts (headers, spans...)',
+        'tools_title' => 'List of enabled tools',
+        'tools_description' => 'List of enabled tools for selected content (for all use *)',
+        'class_title' => 'CSS classes',
+        'class_description' => 'CSS class or classes that should be applied to the content block when rendered',
+        'placeholder_title' => 'Placeholder',
+        'placeholder_description' => 'Initial text or HTML used to create the content file if it does not exist yet',
     ],
     'settings' => [
+        'label' => 'Content Editor Settings',
+        'description' => 'Manage main editor settings.',
         'main_settings' => 'Main settings',
         'style_palettes' => 'Style palettes',
         'style_palettes_desc' => 'Set your style palettes and reuse them on any content. In tab Additional styles you can define CSS/LESS for style palettes.',
@@ -23,6 +44,6 @@ return [
         'class' => 'Class',
         'allowed_tags' => 'Allowed tags',
         'additional_styles' => 'Additional CSS',
-        'additional_styles_label' => 'Addional styles that are included in website. Possibility to use CSS or LESS.'
-    ]
+        'additional_styles_label' => 'Additional styles that are included in website. Possibility to use CSS or LESS.',
+    ],
 ];

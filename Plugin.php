@@ -14,8 +14,8 @@ class Plugin extends PluginBase
     public function pluginDetails(): array
     {
         return [
-            'name' => 'Content Editor',
-            'description' => 'Front-end content editor',
+            'name' => 'samuell.contenteditor::lang.plugin.name',
+            'description' => 'samuell.contenteditor::lang.plugin.description',
             'author' => 'Samuell',
             'icon' => 'icon-edit'
         ];
@@ -32,8 +32,8 @@ class Plugin extends PluginBase
     {
         return [
             'settings' => [
-                'label' => 'Content Editor Settings',
-                'description' => 'Manage main editor settings.',
+                'label' => 'samuell.contenteditor::lang.settings.label',
+                'description' => 'samuell.contenteditor::lang.settings.description',
                 'icon' => 'icon-cog',
                 'class' => Settings::class,
                 'order' => 500,
@@ -46,12 +46,12 @@ class Plugin extends PluginBase
     {
         return [
             'samuell.contenteditor.editor' => [
-                'tab' => 'Content Editor',
-                'label' => 'Allow to use content editor on frontend'
+                'tab' => 'samuell.contenteditor::lang.permissions.tab',
+                'label' => 'samuell.contenteditor::lang.permissions.editor'
             ],
             'samuell.contenteditor.access_settings' => [
-                'tab' => 'Content Editor',
-                'label' => 'Access content editor settings'
+                'tab' => 'samuell.contenteditor::lang.permissions.tab',
+                'label' => 'samuell.contenteditor::lang.permissions.access_settings'
             ],
         ];
     }

@@ -3,17 +3,38 @@
 return [
     'plugin' => [
         'name' => 'Content Editor',
-        'description' => 'Front-end content editor'
+        'description' => 'Front-end editor obsahu',
+    ],
+    'permissions' => [
+        'tab' => 'Content Editor',
+        'editor' => 'Povoliť používanie editora obsahu na front-ende',
+        'access_settings' => 'Prístup k nastaveniam editora obsahu',
+    ],
+    'component' => [
+        'name' => 'Content Editor',
+        'description' => 'Úprava obsahu priamo na stránke.',
+        'file_title' => 'Súbor obsahu',
+        'file_description' => 'Názov súboru obsahového bloku na úpravu, voliteľné',
+        'fixture_title' => 'HTML tag bloku bez nástrojovej lišty',
+        'fixture_description' => 'Pevný HTML tag pre obsahový blok, vhodné pre riadkové texty (nadpisy, span...)',
+        'tools_title' => 'Zoznam povolených nástrojov',
+        'tools_description' => 'Zoznam povolených nástrojov pre vybraný obsah (pre všetky použite *)',
+        'class_title' => 'CSS triedy',
+        'class_description' => 'CSS trieda alebo triedy, ktoré sa použijú na obsahový blok pri vykreslení',
+        'placeholder_title' => 'Predvolený text',
+        'placeholder_description' => 'Počiatočný text alebo HTML na vytvorenie obsahového súboru, ak ešte neexistuje',
     ],
     'settings' => [
+        'label' => 'Nastavenia Content Editora',
+        'description' => 'Správa hlavných nastavení editora.',
         'main_settings' => 'Hlavné nastavenia',
         'style_palettes' => 'Palety štýlov',
         'style_palettes_desc' => 'Nastavte si palety štýlov a znovu ich použite na ľubovoľný obsah. V záložke Dodatočné štýly môžete definovať CSS/LESS pre palety štýlov.',
         'buttons' => 'Tlačidlá',
         'permissions' => 'Práva',
-        'permissions_comment' => 'Zobraziť Content editor iba pre',
+        'permissions_comment' => 'Zobraziť Content Editor iba pre',
         'image_folder' => 'Zložka pre obrázky',
-        'image_folder_comment' => 'Upload obrázkov do priečinku v MediaLibrary',
+        'image_folder_comment' => 'Nahrávanie obrázkov do priečinka v MediaLibrary',
         'allow_empty_paragraphs' => 'Povoliť prázdne odseky',
         'locale_structure' => 'Štruktúra viacjazyčných súborov',
         'locale_structure_comment' => 'Vyberte spôsob ukladania preložených obsahových súborov pri použití RainLab.Translate',
@@ -22,7 +43,7 @@ return [
         'name' => 'Názov',
         'class' => 'Trieda',
         'allowed_tags' => 'Povolené tagy',
-        'additional_styles' => 'Dodatočné stýly',
-        'additional_styles_label' => 'Dodatočné stýly ktoré bude importnuté na stránku. Možnosť použiť CSS alebo LESS.'
-    ]
+        'additional_styles' => 'Dodatočné štýly',
+        'additional_styles_label' => 'Dodatočné štýly, ktoré budú pridané na stránku. Možnosť použiť CSS alebo LESS.',
+    ],
 ];
