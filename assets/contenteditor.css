@@ -14,3 +14,29 @@
 .ct-widget .ct-tool--small:before {
     content: "S";
 }
+.ct-widget .ct-image-dialog__url-input {
+    border: none;
+    border-bottom: 1px solid #eee;
+    height: 32px;
+    line-height: 18px;
+    outline: none;
+    padding: 0 4px;
+    font-family: arial, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    vertical-align: top;
+    width: 340px;
+}
+.ct-widget .ct-image-dialog__url-input:focus {
+    border-bottom: 1px solid #e1e1e1;
+}
+.ct-widget.ct-image-dialog--populated .ct-image-dialog__url-input,
+.ct-widget.ct-image-dialog--populated .ct-control--url,
+.ct-widget.ct-image-dialog--uploading .ct-image-dialog__url-input,
+.ct-widget.ct-image-dialog--uploading .ct-control--url,
+.ct-widget.ct-image-dialog--external .ct-control--crop,
+.ct-widget.ct-image-dialog--external .ct-control--rotate-ccw,
+.ct-widget.ct-image-dialog--external .ct-control--rotate-cw {
+    display: none;
+}
