@@ -14,3 +14,31 @@
 .ct-widget .ct-tool--small:before {
     content: "S";
 }
+.ct-widget.ct-video-dialog .ct-control-group {
+    display: flex;
+    align-items: center;
+}
+.ct-widget.ct-video-dialog .ct-video-dialog__input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+}
+.ct-widget.ct-video-dialog .ct-video-dialog__html5-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 12px;
+    color: #646464;
+    font-family: arial, sans-serif;
+    font-size: 13px;
+    line-height: 32px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+.ct-widget.ct-video-dialog .ct-video-dialog__video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #000;
+}

@@ -64,6 +64,7 @@ class Settings extends Model
         return [
             'p',
             'img',
+            'video',
             'div',
             'table',
             'span',
