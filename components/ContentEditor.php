@@ -91,12 +91,17 @@ class ContentEditor extends ComponentBase
         $this->tools = $this->property('tools');
         $this->class = $this->property('class');
 
-        $content = $this->getFile();
+        $variables = $this->extractContentVariables();
 
         if ($this->checkEditor()) {
-            $this->content = $content;
+            // Keep raw {variable} placeholders unrendered in editor mode so saving does not overwrite them
+            $this->content = $this->getFile();
+        } elseif (!empty($variables)) {
+            $content = $this->getFile($variables);
+            return $this->renderPartial('@render.htm', ['content' => $content]);
         } else {
-            return Cache::remember('contenteditor::content-' . $this->file, now()->addHours(24), function () use ($content) {
+            return Cache::remember('contenteditor::content-' . $this->file, now()->addHours(24), function () {
+                $content = $this->getFile();
                 return $this->renderPartial('@render.htm', ['content' => $content]);
             });
         }
@@ -126,15 +131,29 @@ class ContentEditor extends ComponentBase
         }
     }
 
-    public function getFile()
+    public function getFile($variables = [])
     {
         if (Content::load($this->getTheme(), $this->file)) {
-            return $this->renderContent($this->file);
+            return $this->renderContent($this->file, $variables);
         } elseif (Content::load($this->getTheme(), $this->defaultFile)) { // if no locale file exists -> render the default, without language suffix
-            return $this->renderContent($this->defaultFile);
+            return $this->renderContent($this->defaultFile, $variables);
         }
 
         return '';
+    }
+
+    protected function extractContentVariables()
+    {
+        $properties = $this->getProperties();
+        $definedProperties = $this->defineProperties();
+
+        $variables = array_diff_key($properties, $definedProperties);
+
+        if (!empty($variables)) {
+            $this->setProperties(array_intersect_key($properties, $definedProperties));
+        }
+
+        return $variables;
     }
 
     public function setFile($file)

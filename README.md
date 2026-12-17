@@ -29,6 +29,21 @@ http://octobercms.com/plugin/samuell-contenteditor
 {% component 'contenteditor' file="filename_in_content.htm" fixture="h3" tools="bold,italic" class="my-class" %}
 ```
 
+##### Passing variables
+
+Any extra parameters passed to the component tag are forwarded to the content block, matching October CMS content block variable syntax:
+
+```twig
+{% component 'contenteditor' file="welcome.htm" name="John" city="New York" %}
+```
+
+Inside `welcome.htm`:
+```html
+<p>Hello {name}, welcome to {city}.</p>
+```
+
+Variables are substituted for visitors while raw `{variable}` placeholders stay intact in editor mode so saving does not overwrite them.
+
 ##### Tools list
 
 * `bold`           => Bold (b)
