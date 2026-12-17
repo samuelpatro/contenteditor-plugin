@@ -153,6 +153,293 @@ ContentTools.Tools.Small = (function (_super) {
 })(ContentTools.Tools.Heading);
 
 /*
+* HTML5 video support in VideoDialog and Video tool
+*/
+function isSafeMediaUrl(url) {
+    if (!url || typeof url !== 'string') {
+        return false;
+    }
+    var trimmed = url.trim();
+    if (!trimmed) {
+        return false;
+    }
+    if (trimmed.indexOf('/') === 0) {
+        return true;
+    }
+    return /^https?:\/\//i.test(trimmed);
+}
+
+function getHtml5VideoMimeType(url) {
+    if (!url || typeof url !== 'string') {
+        return null;
+    }
+    var cleanPath = url.trim().split('#')[0].split('?')[0].toLowerCase();
+    var match = cleanPath.match(/\.([a-z0-9]+)$/);
+    if (!match) {
+        return null;
+    }
+    var mimeTypes = {
+        mp4: 'video/mp4',
+        m4v: 'video/mp4',
+        webm: 'video/webm',
+        ogv: 'video/ogg',
+        ogg: 'video/ogg'
+    };
+    return mimeTypes[match[1]] || null;
+}
+
+(function () {
+    var VideoDialog = ContentTools.VideoDialog;
+    var originalMount = VideoDialog.prototype.mount;
+    var originalPreview = VideoDialog.prototype.preview;
+    var originalClearPreview = VideoDialog.prototype.clearPreview;
+    var originalUnmount = VideoDialog.prototype.unmount;
+
+    VideoDialog.prototype.mount = function () {
+        this._html5ManuallyToggled = false;
+        this._videoSize = null;
+        var result = originalMount.call(this);
+
+        this._domInput.setAttribute(
+            'placeholder',
+            ContentEdit._('Paste YouTube, Vimeo, or video file URL') + '...'
+        );
+
+        var toggleLabel = document.createElement('label');
+        toggleLabel.setAttribute('class', 'ct-video-dialog__html5-toggle');
+
+        this._domHtml5Toggle = document.createElement('input');
+        this._domHtml5Toggle.setAttribute('type', 'checkbox');
+        this._domHtml5Toggle.setAttribute('name', 'html5');
+
+        toggleLabel.appendChild(this._domHtml5Toggle);
+        toggleLabel.appendChild(document.createTextNode(' ' + ContentEdit._('HTML5')));
+
+        this._domButton.parentNode.insertBefore(toggleLabel, this._domButton);
+
+        var self = this;
+        this._domHtml5Toggle.addEventListener('change', function () {
+            self._html5ManuallyToggled = true;
+            self._updateVideoPreview();
+        });
+
+        return result;
+    };
+
+    VideoDialog.prototype.clearPreview = function () {
+        this._videoSize = null;
+        return originalClearPreview.call(this);
+    };
+
+    VideoDialog.prototype.preview = function (url, options) {
+        if (options && options.html5) {
+            this.clearPreview();
+            var video = document.createElement('video');
+            video.setAttribute('controls', '');
+            video.setAttribute('class', 'ct-video-dialog__video');
+
+            var source = document.createElement('source');
+            source.setAttribute('src', url);
+            if (options.mimeType) {
+                source.setAttribute('type', options.mimeType);
+            }
+            video.appendChild(source);
+
+            var self = this;
+            video.addEventListener('loadedmetadata', function () {
+                if (video.videoWidth && video.videoHeight) {
+                    self._videoSize = [video.videoWidth, video.videoHeight];
+                }
+            });
+
+            this._domPreview = video;
+            this._domView.appendChild(this._domPreview);
+            return this._domPreview;
+        }
+        return originalPreview.call(this, url);
+    };
+
+    VideoDialog.prototype._updateVideoPreview = function () {
+        var url = this._domInput.value.trim();
+        if (!url || !isSafeMediaUrl(url)) {
+            this.clearPreview();
+            return;
+        }
+
+        var embedUrl = ContentTools.getEmbedVideoURL(url);
+        var mimeType = getHtml5VideoMimeType(url);
+
+        if (!this._html5ManuallyToggled && this._domHtml5Toggle) {
+            if (mimeType) {
+                this._domHtml5Toggle.checked = true;
+            } else if (embedUrl) {
+                this._domHtml5Toggle.checked = false;
+            }
+        }
+
+        if (this._domHtml5Toggle && this._domHtml5Toggle.checked) {
+            this.preview(url, { html5: true, mimeType: mimeType });
+        } else if (embedUrl) {
+            this.preview(embedUrl);
+        } else {
+            this.clearPreview();
+        }
+    };
+
+    VideoDialog.prototype.save = function () {
+        var url = this._domInput.value.trim();
+        if (!url || !isSafeMediaUrl(url)) {
+            return this.dispatchEvent(this.createEvent('save', { url: '' }));
+        }
+
+        var mimeType = getHtml5VideoMimeType(url);
+        var isHtml5 = this._domHtml5Toggle
+            ? (this._html5ManuallyToggled
+                ? this._domHtml5Toggle.checked
+                : (this._domHtml5Toggle.checked || Boolean(mimeType)))
+            : Boolean(mimeType);
+
+        if (isHtml5) {
+            return this.dispatchEvent(this.createEvent('save', {
+                url: url,
+                html5: true,
+                mimeType: mimeType,
+                size: this._videoSize
+            }));
+        }
+
+        var embedUrl = ContentTools.getEmbedVideoURL(url);
+        return this.dispatchEvent(this.createEvent('save', {
+            url: embedUrl || url,
+            html5: false
+        }));
+    };
+
+    VideoDialog.prototype.unmount = function () {
+        this._domHtml5Toggle = null;
+        this._videoSize = null;
+        return originalUnmount.call(this);
+    };
+
+    VideoDialog.prototype._addDOMEventListeners = function () {
+        ContentTools.DialogUI.prototype._addDOMEventListeners.call(this);
+        var self = this;
+
+        this._domInput.addEventListener('input', function (ev) {
+            if (ev.target.value.trim()) {
+                ContentEdit.removeCSSClass(self._domButton, 'ct-control--muted');
+            } else {
+                ContentEdit.addCSSClass(self._domButton, 'ct-control--muted');
+                self._html5ManuallyToggled = false;
+            }
+
+            if (self._updatePreviewTimeout) {
+                clearTimeout(self._updatePreviewTimeout);
+            }
+            self._updatePreviewTimeout = setTimeout(function () {
+                self._updateVideoPreview();
+            }, 500);
+        });
+
+        this._domInput.addEventListener('keypress', function (ev) {
+            if (ev.keyCode === 13) {
+                self.save();
+            }
+        });
+
+        this._domButton.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var cssClass = self._domButton.getAttribute('class') || '';
+            if (cssClass.indexOf('ct-control--muted') === -1) {
+                self.save();
+            }
+        });
+    };
+
+    ContentTools.Tools.Video.apply = function (element, selection, callback) {
+        var toolDetail = { tool: this, element: element, selection: selection };
+        if (!this.dispatchEditorEvent('tool-apply', toolDetail)) {
+            return;
+        }
+
+        if (element.storeState) {
+            element.storeState();
+        }
+
+        var app = ContentTools.EditorApp.get();
+        var modal = new ContentTools.ModalUI();
+        var dialog = new ContentTools.VideoDialog();
+        var self = this;
+
+        dialog.addEventListener('cancel', function () {
+            modal.hide();
+            dialog.hide();
+            if (element.restoreState) {
+                element.restoreState();
+            }
+            callback(false);
+        });
+
+        dialog.addEventListener('save', function (ev) {
+            var detail = ev.detail();
+            var url = detail.url;
+            var applied = Boolean(url);
+
+            if (url) {
+                var video;
+                if (detail.html5) {
+                    var width = (detail.size && detail.size[0]) || ContentTools.DEFAULT_VIDEO_WIDTH;
+                    var height = (detail.size && detail.size[1]) || ContentTools.DEFAULT_VIDEO_HEIGHT;
+                    var sourceAttrs = { src: url };
+                    if (detail.mimeType) {
+                        sourceAttrs.type = detail.mimeType;
+                    }
+                    video = new ContentEdit.Video(
+                        'video',
+                        {
+                            controls: '',
+                            height: height,
+                            width: width
+                        },
+                        [sourceAttrs]
+                    );
+                } else {
+                    video = new ContentEdit.Video(
+                        'iframe',
+                        {
+                            frameborder: 0,
+                            height: ContentTools.DEFAULT_VIDEO_HEIGHT,
+                            src: url,
+                            width: ContentTools.DEFAULT_VIDEO_WIDTH
+                        }
+                    );
+                }
+
+                var insertAt = self._insertAt(element);
+                var node = insertAt[0];
+                var index = insertAt[1];
+                node.parent().attach(video, index);
+                video.focus();
+            } else if (element.restoreState) {
+                element.restoreState();
+            }
+
+            modal.hide();
+            dialog.hide();
+            callback(applied);
+            if (applied) {
+                self.dispatchEditorEvent('tool-applied', toolDetail);
+            }
+        });
+
+        app.attach(modal);
+        app.attach(dialog);
+        modal.show();
+        dialog.show();
+    };
+})();
+
+/*
 * Image uploader
 */
 function imageUploader(dialog) {
