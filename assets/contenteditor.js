@@ -561,8 +561,144 @@ function getHtml5VideoMimeType(url) {
 /*
 * Image uploader
 */
+function isSafeImageUrl(url) {
+    if (!url || typeof url !== 'string') {
+        return false;
+    }
+    var trimmed = url.trim();
+    if (!trimmed || /[\s"'<>]/.test(trimmed)) {
+        return false;
+    }
+    if (trimmed.indexOf('/') === 0) {
+        return true;
+    }
+    return /^https?:\/\//i.test(trimmed);
+}
+
+function extractAltFromUrl(url) {
+    var cleanPath = url.trim().split('#')[0].split('?')[0];
+    var segments = cleanPath.split('/');
+    var filename = segments[segments.length - 1] || '';
+    try {
+        return decodeURIComponent(filename);
+    } catch (e) {
+        return filename;
+    }
+}
+
 function imageUploader(dialog) {
-    var image, xhr, xhrComplete, xhrProgress;
+    var image, xhr, xhrComplete, xhrProgress, urlInput, urlButton;
+    var urlLoadToken = 0;
+
+    function resetExternalState() {
+        urlLoadToken += 1;
+        if (dialog.domElement()) {
+            ContentEdit.removeCSSClass(dialog.domElement(), 'ct-image-dialog--external');
+        }
+        if (urlInput) {
+            urlInput.value = '';
+        }
+        if (urlButton) {
+            ContentEdit.addCSSClass(urlButton, 'ct-control--muted');
+        }
+    }
+
+    function loadImageFromUrl(rawUrl) {
+        var url = (rawUrl || '').trim();
+        if (!isSafeImageUrl(url)) {
+            new ContentTools.FlashUI('no');
+            return;
+        }
+
+        urlLoadToken += 1;
+        var token = urlLoadToken;
+        dialog.busy(true);
+
+        var probe = new Image();
+        probe.onload = function () {
+            if (token !== urlLoadToken || !dialog.isMounted()) {
+                return;
+            }
+            dialog.busy(false);
+
+            var width = probe.naturalWidth || probe.width;
+            var height = probe.naturalHeight || probe.height;
+            if (!width || !height) {
+                new ContentTools.FlashUI('no');
+                return;
+            }
+
+            image = {
+                size: [width, height],
+                alt: extractAltFromUrl(url),
+                url: url,
+                isExternal: true
+            };
+            ContentEdit.addCSSClass(dialog.domElement(), 'ct-image-dialog--external');
+            dialog.populate(image.url, image.size);
+        };
+        probe.onerror = function () {
+            if (token !== urlLoadToken || !dialog.isMounted()) {
+                return;
+            }
+            dialog.busy(false);
+            new ContentTools.FlashUI('no');
+        };
+        probe.src = url;
+    }
+
+    // Mount URL input alongside Upload button
+    dialog.addEventListener('imageuploader.mount', function () {
+        var leftGroup = dialog._domControls && dialog._domControls.querySelector('.ct-control-group--left');
+        if (!leftGroup) {
+            return;
+        }
+
+        urlInput = document.createElement('input');
+        urlInput.setAttribute('class', 'ct-image-dialog__url-input');
+        urlInput.setAttribute('name', 'url');
+        urlInput.setAttribute('type', 'text');
+        urlInput.setAttribute('placeholder', ContentEdit._('Paste image URL') + '...');
+        leftGroup.appendChild(urlInput);
+
+        urlButton = ContentTools.DialogUI.createDiv([
+            'ct-control',
+            'ct-control--text',
+            'ct-control--url',
+            'ct-control--muted'
+        ]);
+        urlButton.textContent = ContentEdit._('Load');
+        leftGroup.appendChild(urlButton);
+
+        urlInput.addEventListener('input', function () {
+            if (urlInput.value.trim()) {
+                ContentEdit.removeCSSClass(urlButton, 'ct-control--muted');
+            } else {
+                ContentEdit.addCSSClass(urlButton, 'ct-control--muted');
+            }
+        });
+
+        urlInput.addEventListener('keypress', function (ev) {
+            if (ev.keyCode === 13) {
+                ev.preventDefault();
+                loadImageFromUrl(urlInput.value);
+            }
+        });
+
+        urlButton.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var cssClass = urlButton.getAttribute('class') || '';
+            if (cssClass.indexOf('ct-control--muted') === -1) {
+                loadImageFromUrl(urlInput.value);
+            }
+        });
+    });
+
+    dialog.addEventListener('imageuploader.unmount', function () {
+        urlLoadToken += 1;
+        urlInput = null;
+        urlButton = null;
+    });
 
 
     // Image rotate
@@ -622,6 +758,7 @@ function imageUploader(dialog) {
 
     // Image clear
     dialog.addEventListener('imageuploader.clear', function () {
+        resetExternalState();
         dialog.clear();
         image = null;
     });
@@ -636,6 +773,7 @@ function imageUploader(dialog) {
 
     // Image upload
     dialog.addEventListener('imageuploader.fileready', function (ev) {
+        resetExternalState();
 
         // Upload a file to the server
         var formData;
@@ -699,6 +837,22 @@ function imageUploader(dialog) {
     // Image save
     dialog.addEventListener('imageuploader.save', function () {
         var crop, cropRegion, formData;
+
+        if (!image) {
+            return;
+        }
+
+        if (image.isExternal) {
+            dialog.save(
+                image.url,
+                image.size,
+                {
+                    'alt': image.alt,
+                    'data-ce-max-width': image.size[0]
+                }
+            );
+            return;
+        }
 
         // Define a function to handle the request completion
         xhrComplete = function (ev) {
