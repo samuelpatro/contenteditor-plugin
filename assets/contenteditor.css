@@ -14,6 +14,10 @@
 .ct-widget .ct-tool--small:before {
     content: "S";
 }
+.ct-widget .ct-tool--hr:before {
+    content: "\2015";
+    font-weight: 700;
+}
 .ct-widget.ct-video-dialog .ct-control-group {
     display: flex;
     align-items: center;
@@ -89,7 +93,10 @@
 .ct-widget.ct-image-dialog--uploading .ct-control--media,
 .ct-widget.ct-image-dialog--external .ct-control--crop,
 .ct-widget.ct-image-dialog--external .ct-control--rotate-ccw,
-.ct-widget.ct-image-dialog--external .ct-control--rotate-cw {
+.ct-widget.ct-image-dialog--external .ct-control--rotate-cw,
+.ct-widget.ct-image-dialog--vector .ct-control--crop,
+.ct-widget.ct-image-dialog--vector .ct-control--rotate-ccw,
+.ct-widget.ct-image-dialog--vector .ct-control--rotate-cw {
     display: none;
 }
 .ct-widget .ct-media-browser {
@@ -177,6 +184,10 @@
     width: 100%;
     font-size: 28px;
     color: #666;
+}
+.ct-widget .ct-media-browser__folder-icon svg {
+    width: 32px;
+    height: 32px;
 }
 .ct-widget .ct-media-browser__thumb {
     display: flex;

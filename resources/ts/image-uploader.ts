@@ -2,10 +2,23 @@ import type {
     ContentToolsImageDialog,
     MediaFileEntry,
     MediaListResponse,
+    RotateImageResponse,
     SaveImageResponse,
     UploadImageResponse,
 } from './types';
-import { extractAltFromUrl, getCsrfToken, getEndpointUrl, isSafeImageUrl } from './utils';
+import {
+    extractAltFromUrl,
+    getActiveBlockFolder,
+    getCsrfToken,
+    getEndpointUrl,
+    isSafeImageUrl,
+    isSvgPath,
+} from './utils';
+
+const FOLDER_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const PARENT_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
 
 interface SelectedImage {
     size: [number, number];
@@ -41,6 +54,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
         const domEl = dialog.domElement();
         if (domEl) {
             ContentEdit.removeCSSClass(domEl, 'ct-image-dialog--external');
+            ContentEdit.removeCSSClass(domEl, 'ct-image-dialog--vector');
         }
         if (urlInput) {
             urlInput.value = '';
@@ -48,6 +62,64 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
         if (urlButton) {
             ContentEdit.addCSSClass(urlButton, 'ct-control--muted');
         }
+    }
+
+    function applyVectorState(filePath?: string): void {
+        const domEl = dialog.domElement();
+        if (!domEl) {
+            return;
+        }
+        if (isSvgPath(filePath)) {
+            ContentEdit.addCSSClass(domEl, 'ct-image-dialog--vector');
+        } else {
+            ContentEdit.removeCSSClass(domEl, 'ct-image-dialog--vector');
+        }
+    }
+
+    function rotateImage(direction: 'CCW' | 'CW'): void {
+        if (!image || image.isExternal || !image.filePath || isSvgPath(image.filePath)) {
+            return;
+        }
+
+        xhrComplete = (readyEv: Event) => {
+            const target = readyEv.target as XMLHttpRequest;
+            if (parseInt(String(target.readyState), 10) !== 4) {
+                return;
+            }
+
+            xhr = null;
+            xhrComplete = null;
+            dialog.busy(false);
+
+            if (parseInt(String(target.status), 10) === 200) {
+                const response = JSON.parse(target.responseText) as RotateImageResponse;
+                if (response.errors) {
+                    new ContentTools.FlashUI('no');
+                } else if (image) {
+                    image = {
+                        ...image,
+                        size: response.size,
+                        url: response.url,
+                        filePath: response.filePath,
+                    };
+                    dialog.populate(image.url, image.size);
+                }
+            } else {
+                new ContentTools.FlashUI('no');
+            }
+        };
+
+        dialog.busy(true);
+
+        const formData = new FormData();
+        formData.append('filePath', image.filePath);
+        formData.append('direction', direction);
+
+        xhr = new XMLHttpRequest();
+        xhr.addEventListener('readystatechange', xhrComplete);
+        xhr.open('POST', getEndpointUrl('/image/rotate'), true);
+        attachCsrfHeader(xhr);
+        xhr.send(formData);
     }
 
     function closeMediaBrowser(): void {
@@ -127,6 +199,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
                 url: file.url,
                 filePath: file.path,
             };
+            applyVectorState(file.path);
             dialog.populate(image.url, image.size);
         };
 
@@ -223,7 +296,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
 
             const parentIcon = document.createElement('div');
             parentIcon.setAttribute('class', 'ct-media-browser__folder-icon');
-            parentIcon.textContent = '↑';
+            parentIcon.innerHTML = PARENT_ICON_SVG;
             parentTile.appendChild(parentIcon);
 
             const parentLabel = document.createElement('div');
@@ -243,7 +316,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
 
             const icon = document.createElement('div');
             icon.setAttribute('class', 'ct-media-browser__folder-icon');
-            icon.textContent = '📁';
+            icon.innerHTML = FOLDER_ICON_SVG;
             tile.appendChild(icon);
 
             const label = document.createElement('div');
@@ -343,6 +416,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
 
     // Mount Media Library button and URL input alongside Upload button
     dialog.addEventListener('imageuploader.mount', () => {
+        currentFolder = getActiveBlockFolder();
         const leftGroup = dialog._domControls?.querySelector('.ct-control-group--left');
         if (!leftGroup) {
             return;
@@ -439,9 +513,18 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
         image = null;
     });
 
+    // Image rotate
+    dialog.addEventListener('imageuploader.rotateccw', () => {
+        rotateImage('CCW');
+    });
+
+    dialog.addEventListener('imageuploader.rotatecw', () => {
+        rotateImage('CW');
+    });
+
     // Image upload
     dialog.addEventListener<{ file: Blob }>('imageuploader.fileready', (ev) => {
-        const uploadFolder = mediaOpen ? currentFolder : null;
+        const uploadFolder = mediaOpen ? currentFolder : getActiveBlockFolder();
         closeMediaBrowser();
         resetExternalState();
 
@@ -477,6 +560,7 @@ export function imageUploader(dialog: ContentToolsImageDialog): void {
                         url: response.url,
                         filePath: response.filePath,
                     };
+                    applyVectorState(response.filePath);
                     dialog.populate(image.url, image.size);
                 }
             } else {

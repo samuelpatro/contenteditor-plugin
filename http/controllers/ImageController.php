@@ -3,10 +3,13 @@
 namespace Samuell\ContentEditor\Http\Controllers;
 
 use ApplicationException;
+use enshrined\svgSanitize\Sanitizer as SvgSanitizer;
 use Exception;
 use File;
 use Illuminate\Routing\Controller;
 use Input;
+use Intervention\Image\Drivers\Gd\Driver as GdDriver;
+use Intervention\Image\ImageManager;
 use Lang;
 use Media\Classes\MediaLibrary;
 use October\Rain\Filesystem\Definitions as FileDefinitions;
@@ -66,12 +69,18 @@ class ImageController extends Controller
                 ? $uploadedFile->getPath() . DIRECTORY_SEPARATOR . $uploadedFile->getFileName()
                 : $uploadedFile->getRealPath();
 
-            $imageSize = @getimagesize($realPath);
-            if ($imageSize === false) {
-                throw new ApplicationException('Uploaded file is not a valid image');
-            }
+            $contents = File::get($realPath);
 
-            [$width, $height] = $imageSize;
+            if ($extension === 'svg') {
+                $contents = $this->sanitizeSvg($contents);
+                [$width, $height] = $this->parseSvgDimensions($contents);
+            } else {
+                $imageSize = @getimagesize($realPath);
+                if ($imageSize === false) {
+                    throw new ApplicationException('Uploaded file is not a valid image');
+                }
+                [$width, $height] = $imageSize;
+            }
 
             $mediaLibrary = MediaLibrary::instance();
             $targetPath = $this->resolveUniqueFilePath($mediaLibrary, $path, $fileName);
@@ -79,7 +88,7 @@ class ImageController extends Controller
 
             $mediaLibrary->put(
                 $targetPath,
-                File::get($realPath)
+                $contents
             );
 
             return Response::json([
@@ -111,7 +120,9 @@ class ImageController extends Controller
         );
         $relativeFilePath = $mediaPathPrefix . $filePath;
 
-        if ($crop && $crop != '0,0,1,1') {
+        $isSvg = strtolower(File::extension($filePath)) === 'svg';
+
+        if (!$isSvg && $crop && $crop != '0,0,1,1') {
             $cropParts = explode(',', (string) $crop);
 
             if (count($cropParts) === 4) {
@@ -172,6 +183,71 @@ class ImageController extends Controller
         ]);
     }
 
+    public function rotate()
+    {
+        try {
+            $filePath = MediaLibrary::validatePath((string) post('filePath'));
+            $direction = strtoupper((string) post('direction'));
+
+            if (!in_array($direction, ['CW', 'CCW'], true)) {
+                throw new ApplicationException('Invalid rotation direction');
+            }
+
+            if (strtolower(File::extension($filePath)) === 'svg') {
+                throw new ApplicationException('SVG images cannot be rotated');
+            }
+
+            $mediaLibrary = MediaLibrary::instance();
+            $file = $mediaLibrary->get($filePath);
+            $tempFilePath = temp_path() . $filePath;
+            File::makeDirectory(dirname($tempFilePath), 0777, true, true);
+
+            if (!File::put($tempFilePath, $file)) {
+                throw new SystemException('Error saving remote file to a temporary location.');
+            }
+
+            try {
+                $angle = $direction === 'CCW' ? 90 : -90;
+                $manager = new ImageManager(new GdDriver());
+                $rotated = $manager->read($tempFilePath)->rotate($angle);
+                $rotated->save($tempFilePath);
+
+                $width = $rotated->width();
+                $height = $rotated->height();
+
+                $pathParts = pathinfo($filePath);
+                $dirPrefix = rtrim($pathParts['dirname'] ?? '', '/\\');
+                $baseName = preg_replace('/-r(?:-\d+)?$/', '', $pathParts['filename'] ?? 'image') . '-r';
+                $extension = isset($pathParts['extension']) && $pathParts['extension'] !== ''
+                    ? '.' . $pathParts['extension']
+                    : '';
+
+                $newFilePath = $this->resolveUniqueFilePath(
+                    $mediaLibrary,
+                    $dirPrefix === '' ? '/' : $dirPrefix,
+                    $baseName . $extension
+                );
+
+                $mediaLibrary->put($newFilePath, File::get($tempFilePath));
+
+                return Response::json([
+                    'url' => $mediaLibrary->getPathUrl($newFilePath),
+                    'filePath' => $newFilePath,
+                    'size' => [
+                        $width,
+                        $height,
+                    ],
+                ]);
+            } finally {
+                File::delete($tempFilePath);
+            }
+        } catch (ApplicationException $ex) {
+            throw $ex;
+        } catch (Exception $ex) {
+            throw new ApplicationException($ex->getMessage(), 0, $ex);
+        }
+    }
+
     /**
      * Check for blocked / unsafe file extensions
      */
@@ -181,7 +257,60 @@ class ImageController extends Controller
 
         $allowedFileTypes = FileDefinitions::get('imageExtensions');
 
+        if ($extension === 'svg' && class_exists(SvgSanitizer::class)) {
+            return true;
+        }
+
         return in_array($extension, $allowedFileTypes, true);
+    }
+
+    /**
+     * Sanitize SVG markup to prevent XSS before storing in Media Library.
+     */
+    protected function sanitizeSvg(string $svg): string
+    {
+        if (!class_exists(SvgSanitizer::class)) {
+            throw new ApplicationException('SVG sanitizer is not available');
+        }
+
+        $sanitizer = new SvgSanitizer();
+        $clean = $sanitizer->sanitize($svg);
+
+        if ($clean === false || trim($clean) === '') {
+            throw new ApplicationException('Uploaded file is not a valid SVG image');
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Extract width and height from SVG attributes or viewBox with a safe fallback.
+     *
+     * @return array{0: int, 1: int}
+     */
+    protected function parseSvgDimensions(string $svg): array
+    {
+        $width = 0;
+        $height = 0;
+
+        if (preg_match('/<svg\b[^>]*>/i', $svg, $svgTag)) {
+            $tag = $svgTag[0];
+            if (preg_match('/\bwidth\s*=\s*["\']\s*([0-9]+(?:\.[0-9]+)?)/i', $tag, $wMatch)) {
+                $width = (int) round((float) $wMatch[1]);
+            }
+            if (preg_match('/\bheight\s*=\s*["\']\s*([0-9]+(?:\.[0-9]+)?)/i', $tag, $hMatch)) {
+                $height = (int) round((float) $hMatch[1]);
+            }
+            if (($width <= 0 || $height <= 0) && preg_match('/\bviewBox\s*=\s*["\']\s*[0-9.\-]+\s+[0-9.\-]+\s+([0-9.]+)\s+([0-9.]+)/i', $tag, $vb)) {
+                $width = $width > 0 ? $width : (int) round((float) $vb[1]);
+                $height = $height > 0 ? $height : (int) round((float) $vb[2]);
+            }
+        }
+
+        return [
+            $width > 0 ? $width : 300,
+            $height > 0 ? $height : 150,
+        ];
     }
 
     /**

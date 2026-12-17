@@ -41,7 +41,10 @@ class MediaController extends Controller
                         'name' => basename($item->path),
                         'path' => $item->path,
                     ];
-                } elseif ($item->type === 'file' && $item->getFileType() === 'image') {
+                } elseif (
+                    $item->type === 'file'
+                    && ($item->getFileType() === 'image' || strtolower(pathinfo($item->path, PATHINFO_EXTENSION)) === 'svg')
+                ) {
                     $files[] = [
                         'name' => basename($item->path),
                         'path' => $item->path,

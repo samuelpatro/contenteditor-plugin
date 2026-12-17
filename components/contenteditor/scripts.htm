@@ -3,12 +3,20 @@
         /* CONTENT EDITOR SCRIPT START */
         window.contentEditorConfig = {
             baseUrl: {{ __SELF__.baseUrl|json_encode()|raw }},
-            csrfToken: {{ __SELF__.csrfToken|json_encode()|raw }}
+            csrfToken: {{ __SELF__.csrfToken|json_encode()|raw }},
+            locale: {{ __SELF__.editorLocale|json_encode()|raw }},
+            translations: {{ __SELF__.editorTranslations|json_encode()|raw }}
         };
         (function () {
             function initContentEditorConfig() {
                 if (typeof ContentTools === 'undefined' || typeof editor === 'undefined') {
                     return;
+                }
+                if (typeof window.applyEditorTranslations === 'function' && window.contentEditorConfig) {
+                    window.applyEditorTranslations(
+                        window.contentEditorConfig.locale,
+                        window.contentEditorConfig.translations
+                    );
                 }
                 if (!window.__contentEditorPalettesLoaded) {
                     window.__contentEditorPalettesLoaded = true;

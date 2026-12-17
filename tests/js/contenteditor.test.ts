@@ -2,15 +2,19 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import type { ContentToolsEditorApp } from '../../resources/ts/types';
+import type { ContentEditNode, ContentToolsEditorApp } from '../../resources/ts/types';
 import {
     extractAltFromUrl,
+    getActiveBlockFolder,
     getCsrfToken,
     getEndpointUrl,
     getHtml5VideoMimeType,
     isSafeImageUrl,
     isSafeMediaUrl,
+    isSvgPath,
     parseDataTools,
+    setActiveBlockFolder,
+    splitClassNames,
     unwrapFixtureHtml,
 } from '../../resources/ts/utils';
 
@@ -103,6 +107,18 @@ describe('utils unit tests', () => {
             g.window = prevWindow;
             g.document = prevDocument;
         }
+    });
+
+    test('splitClassNames, isSvgPath, and active block folder helpers work cleanly', () => {
+        expect(splitClassNames('  btn   btn-primary  mt-2 ')).toEqual(['btn', 'btn-primary', 'mt-2']);
+        expect(splitClassNames('')).toEqual([]);
+        expect(isSvgPath('/media/icon.SVG?v=1#hash')).toBe(true);
+        expect(isSvgPath('/media/photo.png')).toBe(false);
+
+        setActiveBlockFolder(' /hero ');
+        expect(getActiveBlockFolder()).toBe('/hero');
+        setActiveBlockFolder('   ');
+        expect(getActiveBlockFolder()).toBeNull();
     });
 });
 
@@ -792,6 +808,148 @@ describe('ContentTools v1.6.16 + bundled contenteditor.js integration', () => {
         mediaBtn.click();
         expect(xhrLog).toHaveLength(1);
         expect(domEl.getAttribute('class') || '').not.toContain('ct-image-dialog--media');
+
+        (imgDialog.unmount as () => void)();
+    });
+
+    test('frontend translations, multi-class Style Palettes, and hr tool work cleanly', () => {
+        const { sandbox } = createEditorSandbox();
+        const CE = sandbox.ContentEdit as typeof ContentEdit;
+        const CT = sandbox.ContentTools as typeof ContentTools;
+
+        // Frontend i18n (#86)
+        const applyI18n = sandbox.applyEditorTranslations as (
+            locale: string,
+            translations: Record<string, string>
+        ) => void;
+        applyI18n('sk', { 'Media Library': 'Knižnica médií', Bold: 'Tučné' });
+        expect(CE._('Media Library')).toBe('Knižnica médií');
+        expect(CE._('Bold')).toBe('Tučné');
+
+        // Multi-class Style Palette (#62)
+        const p = new (CE.Text as unknown as new (tag: string, attrs: object, content: string) => Record<string, unknown>)(
+            'p',
+            {},
+            'Button text'
+        );
+        (p.addCSSClass as (c: string) => void)('btn btn-primary');
+        expect((p.hasCSSClass as (c: string) => boolean)('btn btn-primary')).toBe(true);
+        expect((p.hasCSSClass as (c: string) => boolean)('btn')).toBe(true);
+        expect((p.hasCSSClass as (c: string) => boolean)('btn-primary')).toBe(true);
+        (p.removeCSSClass as (c: string) => void)('btn btn-primary');
+        expect((p.hasCSSClass as (c: string) => boolean)('btn btn-primary')).toBe(false);
+
+        // Horizontal rule tool (#24)
+        expect(CT.Tools.HorizontalRule).toBeTruthy();
+        const mockRegion: { type(): string; children: Array<{ html(): string }>; attach(el: { html(): string }, i?: number): void } = {
+            type: () => 'Region',
+            children: [],
+            attach(el, i) {
+                this.children.splice(i ?? this.children.length, 0, el);
+            },
+        };
+        const pNode = {
+            type: () => 'Text',
+            isFixed: () => false,
+            parent: () => mockRegion,
+        };
+        mockRegion.children.push({ html: () => '<p>hi</p>' });
+        let applied = false;
+        CT.Tools.HorizontalRule._insertAt = () => [pNode as unknown as ContentEditNode, 1];
+        CT.Tools.HorizontalRule.apply?.call(
+            CT.Tools.HorizontalRule,
+            pNode as unknown as Parameters<NonNullable<typeof CT.Tools.HorizontalRule.apply>>[0],
+            null,
+            (ok) => {
+                applied = ok;
+            }
+        );
+        expect(applied).toBe(true);
+        expect(mockRegion.children).toHaveLength(2);
+        expect(mockRegion.children[1].html()).toBe('<hr>');
+    });
+
+    test('per-block data-folder, image rotation, and SVG vector mode work in ImageDialog', () => {
+        const { sandbox, reg1, xhrLog, setXhrHandler, setImageProbeHandler } = createEditorSandbox();
+        const CT = sandbox.ContentTools as typeof ContentTools;
+        const CE = sandbox.ContentEdit as typeof ContentEdit;
+        const ed = sandbox.editor as ContentToolsEditorApp;
+
+        // Focus a region with data-folder="/hero" (#14)
+        reg1.setAttribute('data-folder', '/hero');
+        CE.Root.get().trigger('focus', {
+            closest(pred: (n: { type(): string; domElement(): FakeElement }) => boolean) {
+                const node = { type: () => 'Region', domElement: () => reg1 };
+                return pred(node) ? node : null;
+            },
+            isFixed: () => false,
+        });
+
+        const imgDialog = new (CT as unknown as { ImageDialog: new () => Record<string, unknown> }).ImageDialog();
+        ed.attach(imgDialog);
+        (imgDialog.mount as () => void)();
+
+        const domEl = (imgDialog.domElement as () => FakeElement)();
+        const controls = imgDialog._domControls as FakeElement;
+        const mediaBtn = controls.querySelector('.ct-control--media')!;
+
+        setXhrHandler((req) => {
+            if (req.url.includes('/media/list?folder=%2Fhero')) {
+                return { status: 200, body: { folder: '/hero', parent: '/', folders: [], files: [] } };
+            }
+            if (req.url.endsWith('/image/upload')) {
+                const isSvg = (req.body?.get('image') as { name?: string } | null)?.name?.endsWith('.svg');
+                return {
+                    status: 200,
+                    body: isSvg
+                        ? { url: 'https://example.test/cms/storage/app/media/hero/logo.svg', filePath: '/hero/logo.svg', filename: 'logo.svg', size: [200, 100] }
+                        : { url: 'https://example.test/cms/storage/app/media/hero/pic.png', filePath: '/hero/pic.png', filename: 'pic.png', size: [400, 200] },
+                };
+            }
+            if (req.url.endsWith('/image/rotate')) {
+                return {
+                    status: 200,
+                    body: { url: 'https://example.test/cms/storage/app/media/hero/pic-r.png', filePath: '/hero/pic-r.png', size: [200, 400] },
+                };
+            }
+            return { status: 404, body: {} };
+        });
+
+        // Opening Media Library defaults to active block's /hero folder
+        xhrLog.length = 0;
+        mediaBtn.click();
+        expect(xhrLog[0].url).toBe('https://example.test/cms/contenteditor/media/list?folder=%2Fhero');
+
+        // Direct upload sends /hero folder + X-CSRF-TOKEN
+        xhrLog.length = 0;
+        (imgDialog.dispatchEvent as (ev: unknown) => void)(
+            (imgDialog.createEvent as (n: string, d: unknown) => unknown)('imageuploader.fileready', { file: { name: 'pic.png' } })
+        );
+        expect(xhrLog[0].body?.get('folder')).toBe('/hero');
+
+        // Rotate CW calls POST /image/rotate with X-CSRF-TOKEN and updates image
+        xhrLog.length = 0;
+        (imgDialog.dispatchEvent as (ev: unknown) => void)(
+            (imgDialog.createEvent as (n: string) => unknown)('imageuploader.rotatecw')
+        );
+        expect(xhrLog).toHaveLength(1);
+        expect(xhrLog[0].url).toBe('https://example.test/cms/contenteditor/image/rotate');
+        expect(xhrLog[0].headers['X-CSRF-TOKEN']).toBe('test-csrf-token-123');
+        expect(xhrLog[0].body?.get('direction')).toBe('CW');
+        expect(xhrLog[0].body?.get('filePath')).toBe('/hero/pic.png');
+
+        // Uploading SVG sets vector mode and skips rotation
+        setImageProbeHandler(() => {});
+        xhrLog.length = 0;
+        (imgDialog.dispatchEvent as (ev: unknown) => void)(
+            (imgDialog.createEvent as (n: string, d: unknown) => unknown)('imageuploader.fileready', { file: { name: 'logo.svg' } })
+        );
+        expect(domEl.getAttribute('class')).toContain('ct-image-dialog--vector');
+        xhrLog.length = 0;
+        (imgDialog.dispatchEvent as (ev: unknown) => void)(
+            (imgDialog.createEvent as (n: string) => unknown)('imageuploader.rotateccw')
+        );
+        expect(xhrLog).toHaveLength(0);
 
         (imgDialog.unmount as () => void)();
     });

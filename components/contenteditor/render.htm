@@ -1,9 +1,17 @@
-{% if __SELF__.fixture %}<{{ __SELF__.fixture }}{% if __SELF__.class %} class="{{ __SELF__.class }}"{% endif %}>{% endif %}
+{% if __SELF__.fixture %}
+    <{{ __SELF__.fixture }}{% if __SELF__.elementId %} id="{{ __SELF__.elementId }}"{% endif %}{% if __SELF__.class %} class="{{ __SELF__.class }}"{% endif %}>
+        {{ content|raw }}
+    </{{ __SELF__.fixture }}>
+{% elseif __SELF__.class or __SELF__.elementId %}
+    <div{% if __SELF__.elementId %} id="{{ __SELF__.elementId }}"{% endif %}{% if __SELF__.class %} class="{{ __SELF__.class }}"{% endif %}>
+        {{ content|raw }}
+    </div>
+{% else %}
     {{ content|raw }}
-{% if __SELF__.fixture %}</{{ __SELF__.fixture }}>{% endif %}
+{% endif %}
 
 {% if __SELF__.renderCount == 1 %}
-    {% put styles  %}
+    {% put styles %}
         <link rel="stylesheet" href="{{ '/contenteditor/styles'|app }}">
     {% endput %}
 {% endif %}

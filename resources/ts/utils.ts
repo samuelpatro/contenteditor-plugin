@@ -168,3 +168,33 @@ export function parseDataTools(
 
     return tools;
 }
+
+export function splitClassNames(className: string | null | undefined): string[] {
+    if (!className || typeof className !== 'string') {
+        return [];
+    }
+    return className
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+}
+
+export function isSvgPath(path: string | null | undefined): boolean {
+    if (!path || typeof path !== 'string') {
+        return false;
+    }
+    const clean = path.trim().split('#')[0].split('?')[0].toLowerCase();
+    return clean.endsWith('.svg');
+}
+
+let activeBlockFolder: string | null = null;
+
+export function setActiveBlockFolder(folder: string | null | undefined): void {
+    const trimmed = typeof folder === 'string' ? folder.trim() : '';
+    activeBlockFolder = trimmed !== '' ? trimmed : null;
+}
+
+export function getActiveBlockFolder(): string | null {
+    return activeBlockFolder;
+}
+

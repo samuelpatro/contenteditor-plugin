@@ -11,6 +11,7 @@ Route::group(['prefix' => 'contenteditor'], function () {
         ->group(function () {
             Route::post('image/upload', [ImageController::class, 'upload']);
             Route::post('image/save', [ImageController::class, 'save']);
+            Route::post('image/rotate', [ImageController::class, 'rotate']);
             Route::get('media/list', [MediaController::class, 'list']);
         });
 

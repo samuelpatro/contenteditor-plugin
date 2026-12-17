@@ -214,8 +214,31 @@
     }
     return tools;
   }
+  function splitClassNames(className) {
+    if (!className || typeof className !== "string") {
+      return [];
+    }
+    return className.trim().split(/\s+/).filter(Boolean);
+  }
+  function isSvgPath(path) {
+    if (!path || typeof path !== "string") {
+      return false;
+    }
+    const clean = path.trim().split("#")[0].split("?")[0].toLowerCase();
+    return clean.endsWith(".svg");
+  }
+  var activeBlockFolder = null;
+  function setActiveBlockFolder(folder) {
+    const trimmed = typeof folder === "string" ? folder.trim() : "";
+    activeBlockFolder = trimmed !== "" ? trimmed : null;
+  }
+  function getActiveBlockFolder() {
+    return activeBlockFolder;
+  }
 
   // resources/ts/image-uploader.ts
+  var FOLDER_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  var PARENT_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
   function attachCsrfHeader(xhr) {
     const token = getCsrfToken();
     if (token && typeof xhr.setRequestHeader === "function") {
@@ -240,6 +263,7 @@
       const domEl = dialog.domElement();
       if (domEl) {
         ContentEdit.removeCSSClass(domEl, "ct-image-dialog--external");
+        ContentEdit.removeCSSClass(domEl, "ct-image-dialog--vector");
       }
       if (urlInput) {
         urlInput.value = "";
@@ -247,6 +271,56 @@
       if (urlButton) {
         ContentEdit.addCSSClass(urlButton, "ct-control--muted");
       }
+    }
+    function applyVectorState(filePath) {
+      const domEl = dialog.domElement();
+      if (!domEl) {
+        return;
+      }
+      if (isSvgPath(filePath)) {
+        ContentEdit.addCSSClass(domEl, "ct-image-dialog--vector");
+      } else {
+        ContentEdit.removeCSSClass(domEl, "ct-image-dialog--vector");
+      }
+    }
+    function rotateImage(direction) {
+      if (!image || image.isExternal || !image.filePath || isSvgPath(image.filePath)) {
+        return;
+      }
+      xhrComplete = (readyEv) => {
+        const target = readyEv.target;
+        if (parseInt(String(target.readyState), 10) !== 4) {
+          return;
+        }
+        xhr = null;
+        xhrComplete = null;
+        dialog.busy(false);
+        if (parseInt(String(target.status), 10) === 200) {
+          const response = JSON.parse(target.responseText);
+          if (response.errors) {
+            new ContentTools.FlashUI("no");
+          } else if (image) {
+            image = {
+              ...image,
+              size: response.size,
+              url: response.url,
+              filePath: response.filePath
+            };
+            dialog.populate(image.url, image.size);
+          }
+        } else {
+          new ContentTools.FlashUI("no");
+        }
+      };
+      dialog.busy(true);
+      const formData = new FormData;
+      formData.append("filePath", image.filePath);
+      formData.append("direction", direction);
+      xhr = new XMLHttpRequest;
+      xhr.addEventListener("readystatechange", xhrComplete);
+      xhr.open("POST", getEndpointUrl("/image/rotate"), true);
+      attachCsrfHeader(xhr);
+      xhr.send(formData);
     }
     function closeMediaBrowser() {
       mediaRequestToken += 1;
@@ -318,6 +392,7 @@
           url: file.url,
           filePath: file.path
         };
+        applyVectorState(file.path);
         dialog.populate(image.url, image.size);
       };
       if (thumbEl && thumbEl.complete && thumbEl.naturalWidth > 0 && thumbEl.naturalHeight > 0) {
@@ -400,7 +475,7 @@
         parentTile.setAttribute("class", "ct-media-browser__item ct-media-browser__item--folder");
         const parentIcon = document.createElement("div");
         parentIcon.setAttribute("class", "ct-media-browser__folder-icon");
-        parentIcon.textContent = "↑";
+        parentIcon.innerHTML = PARENT_ICON_SVG;
         parentTile.appendChild(parentIcon);
         const parentLabel = document.createElement("div");
         parentLabel.setAttribute("class", "ct-media-browser__label");
@@ -416,7 +491,7 @@
         tile.setAttribute("class", "ct-media-browser__item ct-media-browser__item--folder");
         const icon = document.createElement("div");
         icon.setAttribute("class", "ct-media-browser__folder-icon");
-        icon.textContent = "\uD83D\uDCC1";
+        icon.innerHTML = FOLDER_ICON_SVG;
         tile.appendChild(icon);
         const label = document.createElement("div");
         label.setAttribute("class", "ct-media-browser__label");
@@ -501,6 +576,7 @@
       req.send();
     }
     dialog.addEventListener("imageuploader.mount", () => {
+      currentFolder = getActiveBlockFolder();
       const leftGroup = dialog._domControls?.querySelector(".ct-control-group--left");
       if (!leftGroup) {
         return;
@@ -584,8 +660,14 @@
       dialog.clear();
       image = null;
     });
+    dialog.addEventListener("imageuploader.rotateccw", () => {
+      rotateImage("CCW");
+    });
+    dialog.addEventListener("imageuploader.rotatecw", () => {
+      rotateImage("CW");
+    });
     dialog.addEventListener("imageuploader.fileready", (ev) => {
-      const uploadFolder = mediaOpen ? currentFolder : null;
+      const uploadFolder = mediaOpen ? currentFolder : getActiveBlockFolder();
       closeMediaBrowser();
       resetExternalState();
       const file = ev.detail().file;
@@ -616,6 +698,7 @@
               url: response.url,
               filePath: response.filePath
             };
+            applyVectorState(response.filePath);
             dialog.populate(image.url, image.size);
           }
         } else {
@@ -685,8 +768,8 @@
   }
 
   // resources/ts/tools.ts
-  function extendHeadingTool(name, label, icon, tagName) {
-    const Parent = ContentTools.Tools.Heading;
+  function extendTool(ParentRef, name, label, icon, tagName) {
+    const Parent = ParentRef;
     function CustomTool(...args) {
       return Parent.apply(this, args);
     }
@@ -699,17 +782,94 @@
     ContentTools.ToolShelf.stow(tool, icon);
     tool.label = label;
     tool.icon = icon;
-    tool.tagName = tagName;
+    if (tagName) {
+      tool.tagName = tagName;
+    }
     ContentTools.Tools[name] = tool;
+    return tool;
+  }
+  function setupMultiClassSupport() {
+    const originalDomAdd = ContentEdit.addCSSClass;
+    ContentEdit.addCSSClass = function(domElement, className) {
+      const tokens = splitClassNames(className);
+      if (tokens.length <= 1) {
+        return originalDomAdd.call(ContentEdit, domElement, className);
+      }
+      for (const token of tokens) {
+        originalDomAdd.call(ContentEdit, domElement, token);
+      }
+    };
+    const originalDomRemove = ContentEdit.removeCSSClass;
+    ContentEdit.removeCSSClass = function(domElement, className) {
+      const tokens = splitClassNames(className);
+      if (tokens.length <= 1) {
+        return originalDomRemove.call(ContentEdit, domElement, className);
+      }
+      for (const token of tokens) {
+        originalDomRemove.call(ContentEdit, domElement, token);
+      }
+    };
+    const originalElHas = ContentEdit.Element.prototype.hasCSSClass;
+    ContentEdit.Element.prototype.hasCSSClass = function(className) {
+      const tokens = splitClassNames(className);
+      if (tokens.length <= 1) {
+        return originalElHas.call(this, className);
+      }
+      return tokens.every((token) => originalElHas.call(this, token));
+    };
+    const originalElAdd = ContentEdit.Element.prototype.addCSSClass;
+    ContentEdit.Element.prototype.addCSSClass = function(className) {
+      const tokens = splitClassNames(className);
+      if (tokens.length <= 1) {
+        return originalElAdd.call(this, className);
+      }
+      let result;
+      for (const token of tokens) {
+        result = originalElAdd.call(this, token);
+      }
+      return result;
+    };
+    const originalElRemove = ContentEdit.Element.prototype.removeCSSClass;
+    ContentEdit.Element.prototype.removeCSSClass = function(className) {
+      const tokens = splitClassNames(className);
+      if (tokens.length <= 1) {
+        return originalElRemove.call(this, className);
+      }
+      let result;
+      for (const token of tokens) {
+        result = originalElRemove.call(this, token);
+      }
+      return result;
+    };
+  }
+  function registerHorizontalRuleTool() {
+    ContentEdit.TagNames.get().register(ContentEdit.Static, "hr");
+    const hrTool = extendTool(ContentTools.Tool, "HorizontalRule", "Horizontal rule", "hr");
+    hrTool.canApply = function(element) {
+      return Boolean(element && !element.isFixed() && element.parent());
+    };
+    hrTool.apply = function(element, selection, callback) {
+      const toolDetail = { tool: this, element, selection };
+      if (!this.dispatchEditorEvent("tool-apply", toolDetail)) {
+        return;
+      }
+      const hr = new ContentEdit.Static("hr", {}, "");
+      const [node, index] = this._insertAt(element);
+      node.parent()?.attach(hr, index);
+      callback(true);
+      this.dispatchEditorEvent("tool-applied", toolDetail);
+    };
   }
   function registerCustomTools() {
     ContentTools.RESTRICTED_ATTRIBUTES["*"] = [];
     ContentTools.Tools.Bold.tagName = "strong";
     ContentTools.Tools.Italic.tagName = "em";
-    extendHeadingTool("Subheading3", "Subheading3", "subheading3", "h3");
-    extendHeadingTool("Subheading4", "Subheading4", "subheading4", "h4");
-    extendHeadingTool("Subheading5", "Subheading5", "subheading5", "h5");
-    extendHeadingTool("Small", "Small", "small", "small");
+    setupMultiClassSupport();
+    extendTool(ContentTools.Tools.Heading, "Subheading3", "Subheading3", "subheading3", "h3");
+    extendTool(ContentTools.Tools.Heading, "Subheading4", "Subheading4", "subheading4", "h4");
+    extendTool(ContentTools.Tools.Heading, "Subheading5", "Subheading5", "subheading5", "h5");
+    extendTool(ContentTools.Tools.Heading, "Small", "Small", "small", "small");
+    registerHorizontalRuleTool();
   }
 
   // resources/ts/video-dialog.ts
@@ -910,6 +1070,16 @@
   }
 
   // resources/ts/index.ts
+  function applyEditorTranslations(locale, translations) {
+    if (!locale || !translations || typeof ContentEdit.addTranslations !== "function") {
+      return;
+    }
+    ContentEdit.addTranslations(locale, translations);
+    ContentEdit.LANGUAGE = locale;
+  }
+  if (typeof window !== "undefined" && window.contentEditorConfig) {
+    applyEditorTranslations(window.contentEditorConfig.locale, window.contentEditorConfig.translations);
+  }
   var editor = ContentTools.EditorApp.get();
   editor.init("[data-editable], [data-fixture]", "data-file", (domElement) => domElement.hasAttribute("data-fixture"));
   registerCustomTools();
@@ -949,7 +1119,9 @@
       defaultTools = editor.toolbox().tools();
     }
     const region = element.closest((node) => node.type() === "Region" || node.type() === "Fixture");
-    const dataTools = region && region.domElement() ? region.domElement().dataset.tools : undefined;
+    const regionEl = region ? region.domElement() : null;
+    setActiveBlockFolder(regionEl ? regionEl.dataset.folder : null);
+    const dataTools = regionEl ? regionEl.dataset.tools : undefined;
     const tools = parseDataTools(dataTools, defaultTools, ContentTools.DEFAULT_TOOLS, element.isFixed());
     if (editor.toolbox().tools() !== tools) {
       editor.toolbox().tools(tools);
@@ -957,4 +1129,5 @@
   });
   window.editor = editor;
   window.enableEmptyParagraphs = enableEmptyParagraphs;
+  window.applyEditorTranslations = applyEditorTranslations;
 })();

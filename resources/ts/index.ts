@@ -2,8 +2,20 @@ import './types';
 import { enableEmptyParagraphs } from './empty-paragraphs';
 import { imageUploader } from './image-uploader';
 import { registerCustomTools } from './tools';
-import { findRegionElement, parseDataTools, unwrapFixtureHtml } from './utils';
+import { findRegionElement, parseDataTools, setActiveBlockFolder, unwrapFixtureHtml } from './utils';
 import { setupHtml5VideoSupport } from './video-dialog';
+
+function applyEditorTranslations(locale?: string, translations?: Record<string, string>): void {
+    if (!locale || !translations || typeof ContentEdit.addTranslations !== 'function') {
+        return;
+    }
+    ContentEdit.addTranslations(locale, translations);
+    ContentEdit.LANGUAGE = locale;
+}
+
+if (typeof window !== 'undefined' && window.contentEditorConfig) {
+    applyEditorTranslations(window.contentEditorConfig.locale, window.contentEditorConfig.translations);
+}
 
 /*
  * Load ContentTools
@@ -52,7 +64,7 @@ editor.addEventListener<{ regions: Record<string, string> }>('saved', function (
 });
 
 /*
- * Region / Fixture focus toolbar switching
+ * Region / Fixture focus toolbar switching & active block folder tracking
  */
 let defaultTools: string[][] | null = null;
 ContentEdit.Root.get().bind('focus', (element) => {
@@ -65,7 +77,10 @@ ContentEdit.Root.get().bind('focus', (element) => {
     }
 
     const region = element.closest((node) => node.type() === 'Region' || node.type() === 'Fixture');
-    const dataTools = region && region.domElement() ? region.domElement().dataset.tools : undefined;
+    const regionEl = region ? region.domElement() : null;
+    setActiveBlockFolder(regionEl ? regionEl.dataset.folder : null);
+
+    const dataTools = regionEl ? regionEl.dataset.tools : undefined;
     const tools = parseDataTools(dataTools, defaultTools, ContentTools.DEFAULT_TOOLS, element.isFixed());
 
     if (editor.toolbox().tools() !== tools) {
@@ -76,3 +91,4 @@ ContentEdit.Root.get().bind('focus', (element) => {
 // Expose globals expected by components/contenteditor/scripts.htm
 window.editor = editor;
 window.enableEmptyParagraphs = enableEmptyParagraphs;
+window.applyEditorTranslations = applyEditorTranslations;

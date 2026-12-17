@@ -90,6 +90,8 @@ namespace {
         public static string $tempDir = '';
         public static string $themePath = '';
         public static array $resizerCalls = [];
+        public static array $rotateCalls = [];
+        public static string $appLocale = 'en';
     }
     TestState::$tempDir = $tmpDir . '/temp';
     TestState::$themePath = $tmpDir . '/theme';
@@ -159,7 +161,17 @@ namespace {
     }
 
     class Lang {
-        public static function get(string $key): string { return $key; }
+        public static function getLocale(): string { return TestState::$appLocale; }
+        public static function get(string $key): mixed {
+            if ($key === 'samuell.contenteditor::lang.editor') {
+                $path = dirname(__DIR__, 2) . '/lang/' . TestState::$appLocale . '/lang.php';
+                if (file_exists($path)) {
+                    $data = require $path;
+                    return $data['editor'] ?? $key;
+                }
+            }
+            return $key;
+        }
     }
 
     class Input {
@@ -252,6 +264,47 @@ namespace October\Rain\Resize {
         }
         public function save(string $savePath): void {
             \TestState::$resizerCalls[array_key_last(\TestState::$resizerCalls)]['savedTo'] = $savePath;
+        }
+    }
+}
+
+namespace enshrined\svgSanitize {
+    class Sanitizer {
+        public function sanitize(string $dirty): string|false {
+            if (!str_contains($dirty, '<svg')) {
+                return false;
+            }
+            // Strip script tags for stub sanitization test
+            return preg_replace('/<script\b[^>]*>[\s\S]*?<\/script>/i', '', $dirty) ?? $dirty;
+        }
+    }
+}
+
+namespace Intervention\Image\Drivers\Gd {
+    class Driver {}
+}
+
+namespace Intervention\Image {
+    class ImageManager {
+        public function __construct(public mixed $driver) {}
+        public function read(string $path): object {
+            return new class($path) {
+                private int $w = 100;
+                private int $h = 80;
+                public function __construct(private string $path) {}
+                public function rotate(float $angle): static {
+                    \TestState::$rotateCalls[] = ['path' => $this->path, 'angle' => $angle];
+                    if (abs((int) $angle) === 90) {
+                        [$this->w, $this->h] = [$this->h, $this->w];
+                    }
+                    return $this;
+                }
+                public function save(string $savePath): void {
+                    file_put_contents($savePath, 'ROTATED-IMAGE');
+                }
+                public function width(): int { return $this->w; }
+                public function height(): int { return $this->h; }
+            };
         }
     }
 }
@@ -415,9 +468,13 @@ namespace Cms\Classes {
             }
             if ($partial === '@render.htm') {
                 $content = $params['content'] ?? '';
+                $idAttr = $this->elementId ? ' id="' . $this->elementId . '"' : '';
+                $clsAttr = $this->class ? ' class="' . $this->class . '"' : '';
                 if ($this->fixture) {
-                    $cls = $this->class ? ' class="' . $this->class . '"' : '';
-                    return "<{$this->fixture}{$cls}>{$content}</{$this->fixture}>";
+                    return "<{$this->fixture}{$idAttr}{$clsAttr}>{$content}</{$this->fixture}>";
+                }
+                if ($this->class || $this->elementId) {
+                    return "<div{$idAttr}{$clsAttr}>{$content}</div>";
                 }
                 return $content;
             }
@@ -465,7 +522,10 @@ namespace {
     // ---------------------------------------------------------------------
     $settingsModel = new Settings();
     assertTrue($settingsModel instanceof \System\Models\SettingModel, 'Settings extends SettingModel');
+    assertTrue(array_key_exists('hr', $settingsModel->getEnabledButtonsOptions()), 'Settings buttons include hr');
     assertTrue(in_array('video', $settingsModel->getAllowedTagsOptions(), true), 'Settings allowed_tags includes video');
+    assertTrue(in_array('a', $settingsModel->getAllowedTagsOptions(), true), 'Settings allowed_tags includes a (#36)');
+    assertTrue(in_array('blockquote', $settingsModel->getAllowedTagsOptions(), true), 'Settings allowed_tags includes blockquote');
     assertSame(['suffix', 'folder'], array_keys($settingsModel->getLocaleStructureOptions()), 'Settings locale options');
 
     TestState::$settings['additional_styles'] = null;
@@ -515,14 +575,19 @@ namespace {
     (new \Cms\Classes\Content())->fill(['fileName' => 'shared.htm', 'markup' => 'Shared Text'])->save();
 
     TestState::$backendUser = $editorUser;
+    TestState::$appLocale = 'sk';
     $pageArr = [];
-    $comp1 = new ContentEditor(['file' => '', 'fixture' => '', 'tools' => '', 'class' => '', 'placeholder' => '']);
+    $comp1 = new ContentEditor(['file' => '', 'fixture' => '', 'tools' => '', 'class' => '', 'id' => '', 'folder' => '', 'placeholder' => '']);
     $comp1->page = &$pageArr;
     $comp1->onRun();
     assertSame(true, $comp1->allowEmptyParagraphs, 'onRun sets allowEmptyParagraphs');
     assertSame('https://example.test/cms/contenteditor', $comp1->baseUrl, 'onRun sets subdirectory-aware baseUrl');
     assertSame('secret-session-token', $comp1->csrfToken, 'onRun sets csrfToken');
+    assertSame('sk', $comp1->editorLocale, 'onRun resolves editorLocale (#86)');
+    assertSame('Knižnica médií', $comp1->editorTranslations['Media Library'] ?? null, 'onRun merges plugin editor translations (#86)');
+    assertSame('Tučné', $comp1->editorTranslations['Bold'] ?? null, 'onRun loads ContentTools JSON translations (#86)');
     assertSame(1, count($comp1->renderedPartials), 'First instance renders @scripts.htm once');
+    TestState::$appLocale = 'en';
 
     $comp2 = new ContentEditor(['file' => '', 'fixture' => '', 'tools' => '', 'class' => '', 'placeholder' => '']);
     $comp2->page = &$pageArr;
@@ -543,12 +608,14 @@ namespace {
     assertTrue(!Cache::has('contenteditor::content-shared.htm'), 'onSave clears cache');
     TestState::$contentFiles['shared.htm'] = 'Shared Text';
 
-    // Multi-block isolation & raw cache
+    // Multi-block isolation & raw cache + id/class wrapper consistency (#112, #83, #14)
     TestState::$backendUser = null;
-    $comp = new ContentEditor(['file' => '', 'fixture' => '', 'tools' => '', 'class' => '', 'placeholder' => '']);
-    assertSame('<h1 class="hero">Shared Text</h1>', $renderTag($comp, ['file' => 'shared.htm', 'fixture' => 'h1', 'class' => 'hero', 'tools' => 'bold']), 'First block renders h1.hero');
-    assertSame('Shared Text', $renderTag($comp, ['file' => 'shared.htm']), 'Second block does not inherit h1.hero');
-    assertSame(2, $comp->renderCount, 'renderCount increments');
+    $comp = new ContentEditor(['file' => '', 'fixture' => '', 'tools' => '', 'class' => '', 'id' => '', 'folder' => '', 'placeholder' => '']);
+    assertSame('<h1 id="main-hero" class="hero">Shared Text</h1>', $renderTag($comp, ['file' => 'shared.htm', 'fixture' => 'h1', 'id' => 'main-hero', 'class' => 'hero', 'tools' => 'bold', 'folder' => 'hero']), 'First block renders h1#main-hero.hero');
+    assertSame('<div id="box-1" class="card">Shared Text</div>', $renderTag($comp, ['file' => 'shared.htm', 'id' => 'box-1', 'class' => 'card']), 'Non-fixture block with class/id renders div wrapper (#83, #112)');
+    assertSame('Shared Text', $renderTag($comp, ['file' => 'shared.htm']), 'Plain block does not inherit previous fixture, id, class, or folder');
+    assertSame('', $comp->folder, 'folder property resets cleanly between blocks (#14)');
+    assertSame(3, $comp->renderCount, 'renderCount increments');
 
     // Variables forwarding & non-leakage
     assertSame('<p>Hello John from Bratislava!</p>', $renderTag($comp, ['file' => 'welcome.htm', 'name' => 'John', 'city' => 'Bratislava']), 'Variables substituted');
@@ -646,6 +713,45 @@ namespace {
     assertSame(100, TestState::$resizerCalls[0]['options']['quality'], 'Resizer quality 100');
     assertTrue(!file_exists(temp_path() . '/blog/sub/obrazok-c1.png'), 'Temp file cleaned up');
 
+    // SVG upload sanitization & viewBox dimension parsing (#87)
+    $srcSvg = $tmpDir . '/logo.svg';
+    file_put_contents($srcSvg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><script>alert(1)</script><rect width="240" height="120"/></svg>');
+    TestState::$files = ['image' => $makeUpload('logo.svg', 'svg', $srcSvg)];
+    TestState::$input = ['folder' => '/blog'];
+    $upSvg = $imgCtrl->upload();
+    assertSame(200, $upSvg['status'], 'SVG upload returns 200 (#87)');
+    assertSame('/blog/logo.svg', $upSvg['data']['filePath'], 'SVG uploaded to /blog/logo.svg');
+    assertSame([240, 120], $upSvg['data']['size'], 'SVG dimensions parsed from viewBox');
+    assertTrue(!str_contains(TestState::$mediaFiles['/blog/logo.svg'], '<script>'), 'SVG script tag stripped by sanitizer');
+
+    // Save on SVG skips raster Resizer crop
+    TestState::$resizerCalls = [];
+    TestState::$post = ['url' => 'https://example.test/cms/storage/app/media/blog/logo.svg', 'filePath' => '/blog/logo.svg', 'width' => '240', 'height' => '120', 'crop' => '0,0,0.5,0.5', 'alt' => 'Logo'];
+    $saveSvg = $imgCtrl->save();
+    assertSame(0, count(TestState::$resizerCalls), 'SVG save skips Resizer crop');
+    assertSame('/storage/app/media/blog/logo.svg', $saveSvg['data']['filePath'], 'SVG save returns original path');
+
+    // ImageController::rotate() rotates raster image and creates -r file without overwriting original
+    TestState::$rotateCalls = [];
+    TestState::$post = ['filePath' => '/blog/sub/obrazok-c1.png', 'direction' => 'CW'];
+    $rotRes = $imgCtrl->rotate();
+    assertSame(200, $rotRes['status'], 'Rotate CW returns 200');
+    assertSame('/blog/sub/obrazok-c1-r.png', $rotRes['data']['filePath'], 'Rotated file saved as -r.png');
+    assertSame([80, 100], $rotRes['data']['size'], 'Rotated dimensions swapped [80, 100]');
+    assertSame(-90.0, TestState::$rotateCalls[0]['angle'], 'CW rotates by -90 degrees');
+    assertTrue(!file_exists(temp_path() . '/blog/sub/obrazok-c1.png'), 'Rotate temp file cleaned up');
+
+    // Rotate rejects SVG and invalid direction
+    $svgRotThrew = false;
+    TestState::$post = ['filePath' => '/blog/logo.svg', 'direction' => 'CCW'];
+    try { $imgCtrl->rotate(); } catch (ApplicationException) { $svgRotThrew = true; }
+    assertTrue($svgRotThrew, 'Rotate rejects SVG files');
+
+    $badDirThrew = false;
+    TestState::$post = ['filePath' => '/blog/sub/obrazok-c1.png', 'direction' => 'FLIP'];
+    try { $imgCtrl->rotate(); } catch (ApplicationException) { $badDirThrew = true; }
+    assertTrue($badDirThrew, 'Rotate rejects invalid direction');
+
     // ---------------------------------------------------------------------
     // 5. MediaController::list()
     // ---------------------------------------------------------------------
@@ -662,7 +768,9 @@ namespace {
     TestState::$input = ['folder' => '/blog'];
     $listBlog = $mediaCtrl->list();
     assertSame(['sub'], array_column($listBlog['data']['folders'], 'name'), '/blog lists sub');
-    assertSame(['hero.jpg'], array_column($listBlog['data']['files'], 'name'), '/blog filters only images');
+    $blogFileNames = array_column($listBlog['data']['files'], 'name');
+    sort($blogFileNames);
+    assertSame(['hero.jpg', 'logo.svg'], $blogFileNames, '/blog lists raster images and SVGs while excluding PDF');
 
     TestState::$input = ['folder' => '/../etc'];
     assertSame(400, $mediaCtrl->list()['status'], 'Path traversal returns 400');
@@ -718,7 +826,8 @@ namespace {
         }
         return $out;
     };
-    $enKeys = $flatten(require $root . '/lang/en/lang.php');
+    $enData = require $root . '/lang/en/lang.php';
+    $enKeys = $flatten($enData);
     $localeFiles = glob($root . '/lang/*/lang.php');
     assertTrue(count($localeFiles) >= 16, 'At least 16 translation files present');
     foreach ($localeFiles as $lf) {
@@ -733,9 +842,18 @@ namespace {
     foreach (['Plugin.php', 'components/ContentEditor.php', 'models/Settings.php', 'models/settings/fields.yaml'] as $src) {
         if (preg_match_all('/samuell\.contenteditor::lang\.([a-z0-9_.]+)/i', file_get_contents($root . '/' . $src), $m)) {
             foreach ($m[1] as $ref) {
-                assertTrue(array_key_exists($ref, $enKeys), "Referenced lang key {$ref} exists in lang/en/lang.php");
+                $exists = array_key_exists($ref, $enKeys) || array_key_exists($ref, $enData);
+                assertTrue($exists, "Referenced lang key {$ref} exists in lang/en/lang.php");
             }
         }
+    }
+
+    // Verify ContentTools frontend translation JSON files are valid
+    $ctJsonFiles = glob($root . '/assets/translations/*.json');
+    assertTrue(count($ctJsonFiles) === 15, 'All 15 non-English ContentTools translation JSON files present');
+    foreach ($ctJsonFiles as $jf) {
+        $decoded = json_decode((string) file_get_contents($jf), true, 512, JSON_THROW_ON_ERROR);
+        assertTrue(is_array($decoded) && count($decoded) >= 40, "Valid ContentTools JSON {$jf}");
     }
 
     // ---------------------------------------------------------------------

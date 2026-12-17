@@ -7,6 +7,7 @@ use Cache;
 use Cms\Classes\ComponentBase;
 use Cms\Classes\Content;
 use File;
+use Lang;
 use RainLab\Translate\Classes\Translator;
 use Samuell\ContentEditor\Models\Settings;
 use Session;
@@ -20,12 +21,16 @@ class ContentEditor extends ComponentBase
     public $fixture;
     public $tools;
     public $class;
+    public $elementId;
+    public $folder;
     public $placeholder;
     public $buttons;
     public $palettes;
     public $allowEmptyParagraphs;
     public $baseUrl;
     public $csrfToken;
+    public $editorLocale;
+    public $editorTranslations;
 
     public $renderCount = 0;
 
@@ -72,6 +77,16 @@ class ContentEditor extends ComponentBase
                 'description' => 'samuell.contenteditor::lang.component.class_description',
                 'default' => ''
             ],
+            'id' => [
+                'title' => 'samuell.contenteditor::lang.component.id_title',
+                'description' => 'samuell.contenteditor::lang.component.id_description',
+                'default' => ''
+            ],
+            'folder' => [
+                'title' => 'samuell.contenteditor::lang.component.folder_title',
+                'description' => 'samuell.contenteditor::lang.component.folder_description',
+                'default' => ''
+            ],
             'placeholder' => [
                 'title' => 'samuell.contenteditor::lang.component.placeholder_title',
                 'description' => 'samuell.contenteditor::lang.component.placeholder_description',
@@ -94,6 +109,8 @@ class ContentEditor extends ComponentBase
             $this->allowEmptyParagraphs = (bool) Settings::get('allow_empty_paragraphs', false);
             $this->baseUrl = Url::to('/contenteditor');
             $this->csrfToken = Session::token();
+            $this->editorLocale = $this->resolveEditorLocale();
+            $this->editorTranslations = $this->loadEditorTranslations($this->editorLocale);
 
             // put content tools js + css
             $this->addCss('assets/content-tools.min.css');
@@ -119,6 +136,8 @@ class ContentEditor extends ComponentBase
         $this->fixture = $this->property('fixture');
         $this->tools = $this->property('tools');
         $this->class = $this->property('class');
+        $this->elementId = $this->property('id');
+        $this->folder = $this->property('folder');
         $this->placeholder = $this->property('placeholder');
 
         try {
@@ -356,5 +375,48 @@ class ContentEditor extends ComponentBase
     public function translateExists(): bool
     {
         return class_exists(Translator::class);
+    }
+
+    protected function resolveEditorLocale(): string
+    {
+        $locale = method_exists(Lang::class, 'getLocale') ? (string) Lang::getLocale() : 'en';
+        $normalized = strtolower(str_replace('_', '-', trim($locale)));
+
+        return $normalized !== '' ? $normalized : 'en';
+    }
+
+    protected function loadEditorTranslations(string $locale): array
+    {
+        if ($locale === 'en') {
+            return [];
+        }
+
+        $translations = [];
+        $baseDir = dirname(__DIR__) . '/assets/translations';
+        $candidates = [$locale];
+        if (str_contains($locale, '-')) {
+            $candidates[] = explode('-', $locale)[0];
+        }
+
+        foreach ($candidates as $candidate) {
+            if (!preg_match('/^[a-z]{2}(?:-[a-z]{2,4})?$/', $candidate)) {
+                continue;
+            }
+            $jsonPath = $baseDir . '/' . $candidate . '.json';
+            if (File::exists($jsonPath)) {
+                $decoded = json_decode((string) File::get($jsonPath), true);
+                if (is_array($decoded)) {
+                    $translations = $decoded;
+                    break;
+                }
+            }
+        }
+
+        $custom = Lang::get('samuell.contenteditor::lang.editor');
+        if (is_array($custom)) {
+            $translations = array_merge($translations, $custom);
+        }
+
+        return $translations;
     }
 }

@@ -3,6 +3,8 @@
     data-component="{{ __SELF__ }}::onSave"
     data-file="{{ __SELF__.file }}"
     data-tools="{{ __SELF__.tools }}"
+    {% if __SELF__.folder %}data-folder="{{ __SELF__.folder }}"{% endif %}
+    {% if __SELF__.elementId %}id="{{ __SELF__.elementId }}"{% endif %}
     {% if __SELF__.class %}class="{{ __SELF__.class }}"{% endif %}>
     {{ __SELF__.content|raw }}
 </{% if __SELF__.fixture %}{{ __SELF__.fixture }}{% else %}div{% endif %}>

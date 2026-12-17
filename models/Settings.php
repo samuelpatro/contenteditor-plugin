@@ -62,6 +62,7 @@ class Settings extends SettingModel
             'indent' => 'Indent',
             'unindent' => 'Unindent',
             'line-break' => 'Line-break (br)',
+            'hr' => 'Horizontal rule (hr)',
 
             'image' => 'Image upload',
             'video' => 'Video',
@@ -74,12 +75,19 @@ class Settings extends SettingModel
     {
         return [
             'p',
+            'a',
             'img',
             'video',
             'div',
             'table',
             'span',
             'small',
+            'ul',
+            'ol',
+            'li',
+            'blockquote',
+            'pre',
+            'code',
 
             'h1',
             'h2',

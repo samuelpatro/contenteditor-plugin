@@ -1,6 +1,8 @@
 export interface ContentEditorConfig {
     baseUrl?: string;
     csrfToken?: string;
+    locale?: string;
+    translations?: Record<string, string>;
 }
 
 export interface MediaFolderEntry {
@@ -26,6 +28,13 @@ export interface UploadImageResponse {
     url: string;
     filePath: string;
     filename: string;
+    size: [number, number];
+    errors?: Record<string, string>;
+}
+
+export interface RotateImageResponse {
+    url: string;
+    filePath: string;
     size: [number, number];
     errors?: Record<string, string>;
 }
@@ -181,6 +190,7 @@ declare global {
             new (): ContentToolsVideoDialogInstance;
             prototype: ContentToolsVideoDialogInstance;
         };
+        Tool: ContentToolsToolClass;
         ToolShelf: { stow(tool: unknown, name: string): void };
         Tools: Record<string, ContentToolsToolClass> & {
             Bold: ContentToolsToolClass;
@@ -198,9 +208,16 @@ declare global {
         TRIM_WHITESPACE: boolean;
         LINE_ENDINGS: string;
         INDENT: string;
+        LANGUAGE: string;
         _(key: string): string;
+        addTranslations(language: string, translations: Record<string, string>): void;
         addCSSClass(el: HTMLElement, cls: string): void;
         removeCSSClass(el: HTMLElement, cls: string): void;
+        TagNames: {
+            get(): {
+                register(cls: unknown, ...tagNames: string[]): void;
+            };
+        };
         Root: {
             get(): {
                 bind(event: string, callback: (element: ContentEditNode) => void): void;
@@ -208,8 +225,14 @@ declare global {
             };
         };
         Element: {
-            prototype: { blur(this: ContentEditNode): unknown };
+            prototype: {
+                blur(this: ContentEditNode): unknown;
+                hasCSSClass(this: ContentEditNode, cls: string): boolean;
+                addCSSClass(this: ContentEditNode, cls: string): unknown;
+                removeCSSClass(this: ContentEditNode, cls: string): unknown;
+            };
         };
+        Static: new (tagName: string, attributes?: Record<string, string>, content?: string) => ContentEditNode;
         Text: {
             prototype: ContentEditTextInstance;
         };
@@ -243,6 +266,7 @@ declare global {
     interface Window {
         editor?: ContentToolsEditorApp;
         enableEmptyParagraphs?: () => void;
+        applyEditorTranslations?: (locale?: string, translations?: Record<string, string>) => void;
         contentEditorConfig?: ContentEditorConfig;
         __contentEditorPalettesLoaded?: boolean;
     }
