@@ -4,6 +4,7 @@ namespace Samuell\ContentEditor\Models;
 
 use Cache;
 use File;
+use Lang;
 use Less_Parser;
 use Model;
 
@@ -16,11 +17,22 @@ class Settings extends Model
     public $settingsFields = 'fields.yaml';
 
     const CACHE_KEY = 'samuell:contenteditor.additional_styles';
+    const LOCALE_STRUCTURE_SUFFIX = 'suffix';
+    const LOCALE_STRUCTURE_FOLDER = 'folder';
 
     public function initSettingsData()
     {
         $this->additional_styles = File::get(plugins_path() . '/samuell/contenteditor/assets/additional-css.css');
         $this->enabled_buttons = ['bold', 'italic', 'link', 'align-left', 'align-center', 'align-right', 'heading', 'subheading', 'subheading3', 'subheading4', 'subheading5', 'paragraph', 'unordered-list', 'ordered-list', 'table', 'indent', 'unindent', 'line-break', 'image', 'video', 'preformatted'];
+        $this->locale_structure = self::LOCALE_STRUCTURE_SUFFIX;
+    }
+
+    public function getLocaleStructureOptions()
+    {
+        return [
+            self::LOCALE_STRUCTURE_SUFFIX => Lang::get('samuell.contenteditor::lang.settings.locale_structure_suffix'),
+            self::LOCALE_STRUCTURE_FOLDER => Lang::get('samuell.contenteditor::lang.settings.locale_structure_folder'),
+        ];
     }
 
     // list of buttons

@@ -17,6 +17,13 @@ tabs:
             label: samuell.contenteditor::lang.settings.image_folder
             commentAbove: samuell.contenteditor::lang.settings.image_folder_comment
             default: 'contenteditor'
+        locale_structure:
+            tab: samuell.contenteditor::lang.settings.main_settings
+            span: right
+            label: samuell.contenteditor::lang.settings.locale_structure
+            commentAbove: samuell.contenteditor::lang.settings.locale_structure_comment
+            type: dropdown
+            default: 'suffix'
 
         ####
         style_palettes:
