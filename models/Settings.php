@@ -3,31 +3,30 @@
 namespace Samuell\ContentEditor\Models;
 
 use Cache;
+use Exception;
 use File;
 use Lang;
 use Less_Parser;
-use Model;
+use System\Models\SettingModel;
 
-class Settings extends Model
+class Settings extends SettingModel
 {
-    public $implement = ['System.Behaviors.SettingsModel'];
-
     public $settingsCode = 'samuell_contenteditor_settings';
 
     public $settingsFields = 'fields.yaml';
 
-    const CACHE_KEY = 'samuell:contenteditor.additional_styles';
-    const LOCALE_STRUCTURE_SUFFIX = 'suffix';
-    const LOCALE_STRUCTURE_FOLDER = 'folder';
+    public const CACHE_KEY = 'samuell:contenteditor.additional_styles';
+    public const LOCALE_STRUCTURE_SUFFIX = 'suffix';
+    public const LOCALE_STRUCTURE_FOLDER = 'folder';
 
-    public function initSettingsData()
+    public function initSettingsData(): void
     {
         $this->additional_styles = File::get(plugins_path() . '/samuell/contenteditor/assets/additional-css.css');
         $this->enabled_buttons = ['bold', 'italic', 'link', 'align-left', 'align-center', 'align-right', 'heading', 'subheading', 'subheading3', 'subheading4', 'subheading5', 'paragraph', 'unordered-list', 'ordered-list', 'table', 'indent', 'unindent', 'line-break', 'image', 'video', 'preformatted'];
         $this->locale_structure = self::LOCALE_STRUCTURE_SUFFIX;
     }
 
-    public function getLocaleStructureOptions()
+    public function getLocaleStructureOptions(): array
     {
         return [
             self::LOCALE_STRUCTURE_SUFFIX => Lang::get('samuell.contenteditor::lang.settings.locale_structure_suffix'),
@@ -36,7 +35,7 @@ class Settings extends Model
     }
 
     // list of buttons
-    public function getEnabledButtonsOptions()
+    public function getEnabledButtonsOptions(): array
     {
         return [
             'bold' => 'Bold (strong)',
@@ -71,7 +70,7 @@ class Settings extends Model
     }
 
     // list of allowed tags
-    public function getAllowedTagsOptions()
+    public function getAllowedTagsOptions(): array
     {
         return [
             'p',
@@ -95,15 +94,17 @@ class Settings extends Model
         ];
     }
 
-    public function afterSave()
+    public function clearCache(): void
     {
+        parent::clearCache();
+
         Cache::forget(self::CACHE_KEY);
     }
 
-    public static function renderCss()
+    public static function renderCss(): string
     {
         if (Cache::has(self::CACHE_KEY)) {
-            return Cache::get(self::CACHE_KEY);
+            return (string) Cache::get(self::CACHE_KEY);
         }
 
         try {
@@ -116,12 +117,16 @@ class Settings extends Model
         return $customCss;
     }
 
-    public static function compileCss()
+    public static function compileCss(): string
     {
+        $customStyles = (string) self::get('additional_styles', '');
+        if (trim($customStyles) === '') {
+            return '';
+        }
+
         $parser = new Less_Parser(['compress' => true]);
-        $customStyles = self::get('additional_styles');
         $parser->parse($customStyles);
-        $css = $parser->getCss();
-        return $css;
+
+        return $parser->getCss();
     }
 }

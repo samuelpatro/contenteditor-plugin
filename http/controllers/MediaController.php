@@ -23,9 +23,9 @@ class MediaController extends Controller
             $requestedFolder = Input::get('folder');
 
             if ($requestedFolder !== null && $requestedFolder !== '') {
-                $path = MediaLibrary::validatePath($requestedFolder);
+                $path = MediaLibrary::validatePath((string) $requestedFolder);
             } else {
-                $defaultFolder = Settings::get('image_folder', 'contenteditor');
+                $defaultFolder = (string) Settings::get('image_folder', 'contenteditor');
                 $validatedDefault = MediaLibrary::validatePath($defaultFolder);
                 $path = $mediaLibrary->folderExists($validatedDefault) ? $validatedDefault : '/';
             }

@@ -11,6 +11,7 @@ use Lang;
 use Media\Classes\MediaLibrary;
 use October\Rain\Filesystem\Definitions as FileDefinitions;
 use October\Rain\Resize\Resizer;
+use October\Rain\Support\Str;
 use Response;
 use Samuell\ContentEditor\Models\Settings;
 use SystemException;
@@ -30,19 +31,20 @@ class ImageController extends Controller
             }
 
             $uploadedFile = Input::file('image');
-            $fileName = $uploadedFile->getClientOriginalName();
+            $originalName = $uploadedFile->getClientOriginalName();
 
             /*
-             * Convert uppcare case file extensions to lower case
+             * Convert uppercase file extensions to lowercase
              */
             $extension = strtolower($uploadedFile->getClientOriginalExtension());
-            $fileName = File::name($fileName) . '.' . $extension;
+            $baseName = File::name($originalName);
+            $fileName = $baseName . '.' . $extension;
 
             /*
              * File name contains non-latin characters, attempt to slug the value
              */
             if (!$this->validateFileName($fileName)) {
-                $fileNameClean = $this->cleanFileName(File::name($fileName));
+                $fileNameClean = $this->cleanFileName($baseName);
                 $fileName = $fileNameClean . '.' . $extension;
             }
 
@@ -56,21 +58,26 @@ class ImageController extends Controller
 
             $folder = Input::get('folder');
             $path = ($folder !== null && $folder !== '')
-                ? $folder
-                : Settings::get('image_folder', 'contenteditor');
+                ? (string) $folder
+                : (string) Settings::get('image_folder', 'contenteditor');
             $path = MediaLibrary::validatePath($path);
             $targetPath = rtrim($path, '/') . '/' . $fileName;
 
-            $realPath = empty(trim($uploadedFile->getRealPath()))
+            $realPath = trim((string) $uploadedFile->getRealPath()) === ''
                 ? $uploadedFile->getPath() . DIRECTORY_SEPARATOR . $uploadedFile->getFileName()
                 : $uploadedFile->getRealPath();
+
+            $imageSize = @getimagesize($realPath);
+            if ($imageSize === false) {
+                throw new ApplicationException('Uploaded file is not a valid image');
+            }
+
+            [$width, $height] = $imageSize;
 
             MediaLibrary::instance()->put(
                 $targetPath,
                 File::get($realPath)
             );
-
-            list($width, $height) = getimagesize($uploadedFile);
 
             return Response::json([
                 'url' => MediaLibrary::instance()->getPathUrl($targetPath),
@@ -81,8 +88,10 @@ class ImageController extends Controller
                     $height
                 ]
             ]);
+        } catch (ApplicationException $ex) {
+            throw $ex;
         } catch (Exception $ex) {
-            throw new ApplicationException($ex);
+            throw new ApplicationException($ex->getMessage(), 0, $ex);
         }
     }
 
@@ -90,43 +99,61 @@ class ImageController extends Controller
     {
         $url = post('url');
         $crop = post('crop');
-        $width = post('width');
-        $height = post('height');
-        $filePath = MediaLibrary::validatePath(post('filePath'));
-        $mediaPathPrefix = config('cms.storage.media.path', config('filesystems.disks.media.url'));
+        $width = (int) post('width');
+        $height = (int) post('height');
+        $filePath = MediaLibrary::validatePath((string) post('filePath'));
+        $mediaPathPrefix = rtrim(
+            (string) config('cms.storage.media.path', config('filesystems.disks.media.url', '/storage/app/media')),
+            '/'
+        );
         $relativeFilePath = $mediaPathPrefix . $filePath;
 
         if ($crop && $crop != '0,0,1,1') {
-            $crop = explode(',', $crop);
+            $cropParts = explode(',', (string) $crop);
 
-            $file = MediaLibrary::instance()->get($filePath);
-            $tempFilePath = temp_path() . $filePath;
-            File::makeDirectory(dirname($tempFilePath), 0777, true, true);
+            if (count($cropParts) === 4) {
+                $file = MediaLibrary::instance()->get($filePath);
+                $tempFilePath = temp_path() . $filePath;
+                File::makeDirectory(dirname($tempFilePath), 0777, true, true);
 
-            if (!File::put($tempFilePath, $file)) {
-                throw new SystemException('Error saving remote file to a temporary location.');
+                if (!File::put($tempFilePath, $file)) {
+                    throw new SystemException('Error saving remote file to a temporary location.');
+                }
+
+                try {
+                    $origWidth = (float) $width;
+                    $origHeight = (float) $height;
+                    $cropX = max(0, (int) floor($origWidth * (float) $cropParts[1]));
+                    $cropY = max(0, (int) floor($origHeight * (float) $cropParts[0]));
+                    $cropWidth = max(1, (int) floor($origWidth * (float) $cropParts[3] - $origWidth * (float) $cropParts[1]));
+                    $cropHeight = max(1, (int) floor($origHeight * (float) $cropParts[2] - $origHeight * (float) $cropParts[0]));
+
+                    Resizer::open($tempFilePath)
+                        ->resize($cropWidth, $cropHeight, [
+                            'mode' => 'crop',
+                            'offset' => [$cropX, $cropY],
+                            'quality' => 100,
+                        ])
+                        ->save($tempFilePath);
+
+                    $width = $cropWidth;
+                    $height = $cropHeight;
+
+                    $pathParts = pathinfo($filePath);
+                    $dirPrefix = rtrim($pathParts['dirname'] ?? '', '/\\');
+                    $extension = isset($pathParts['extension']) && $pathParts['extension'] !== ''
+                        ? '.' . $pathParts['extension']
+                        : '';
+                    $newFilePath = $dirPrefix . '/' . $pathParts['filename'] . '-c' . $extension;
+
+                    MediaLibrary::instance()->put($newFilePath, File::get($tempFilePath));
+
+                    $url = MediaLibrary::instance()->getPathUrl($newFilePath);
+                    $relativeFilePath = $mediaPathPrefix . $newFilePath;
+                } finally {
+                    File::delete($tempFilePath);
+                }
             }
-
-            $width = floor(post('width') * $crop[3] - post('width') * $crop[1]);
-            $height = floor(post('height') * $crop[2] - post('height') * $crop[0]);
-
-            Resizer::open($tempFilePath)
-                ->crop(
-                    floor(post('width') * $crop[1]),
-                    floor(post('height') * $crop[0]),
-                    $width,
-                    $height
-                )
-                ->save($tempFilePath, 100);
-
-            $pathParts = pathinfo($filePath);
-            $dirPrefix = rtrim($pathParts['dirname'], '/\\');
-            $newFilePath = $dirPrefix . '/' . $pathParts['filename'] . '-c.' . $pathParts['extension'];
-
-            MediaLibrary::instance()->put($newFilePath, file_get_contents($tempFilePath));
-
-            $url = MediaLibrary::instance()->getPathUrl($newFilePath);
-            $relativeFilePath = $mediaPathPrefix . $newFilePath;
         }
 
         return Response::json([
@@ -144,17 +171,26 @@ class ImageController extends Controller
 
     /**
      * Check for blocked / unsafe file extensions
-     *
-     * @param string
-     * @return bool
      */
-    protected function validateFileType($name)
+    protected function validateFileType(string $name): bool
     {
         $extension = strtolower(File::extension($name));
 
         $allowedFileTypes = FileDefinitions::get('imageExtensions');
 
-        if (!in_array($extension, $allowedFileTypes)) {
+        return in_array($extension, $allowedFileTypes, true);
+    }
+
+    /**
+     * Validate a proposed media item file name.
+     */
+    protected function validateFileName(string $name): bool
+    {
+        if (!preg_match('/^[\w@\.\s_\-]+$/iu', $name)) {
+            return false;
+        }
+
+        if (str_contains($name, '..')) {
             return false;
         }
 
@@ -162,21 +198,12 @@ class ImageController extends Controller
     }
 
     /**
-     * Validate a proposed media item file name.
-     *
-     * @param string
-     * @return bool
+     * Clean a proposed file base name by slugging non-latin or unsafe characters.
      */
-    protected function validateFileName($name)
+    protected function cleanFileName(string $name): string
     {
-        if (!preg_match('/^[\w@\.\s_\-]+$/iu', $name)) {
-            return false;
-        }
+        $clean = Str::slug($name);
 
-        if (strpos($name, '..') !== false) {
-            return false;
-        }
-
-        return true;
+        return $clean !== '' ? $clean : 'image';
     }
 }

@@ -118,6 +118,16 @@ function enableEmptyParagraphs() {
 /*
 * Save event
 */
+function findRegionElement(fileName) {
+    var elements = document.querySelectorAll('[data-file]');
+    for (var i = 0; i < elements.length; i++) {
+        if (elements[i].getAttribute('data-file') === fileName) {
+            return elements[i];
+        }
+    }
+    return null;
+}
+
 editor.addEventListener('saved', function (ev) {
 
     this.busy(true);
@@ -125,7 +135,7 @@ editor.addEventListener('saved', function (ev) {
 
     for (var name in regions) {
         if (regions.hasOwnProperty(name)) {
-            var regionElement = document.querySelector('[data-file="' + name + '"]');
+            var regionElement = findRegionElement(name);
             if (!regionElement) {
                 continue;
             }

@@ -1,33 +1,49 @@
 {% put scripts %}
     <script type="text/javascript">
         /* CONTENT EDITOR SCRIPT START */
-        document.addEventListener(oc.useTurbo ? 'page:loaded' : 'DOMContentLoaded', function() {
-            ContentTools.StylePalette.add([
-                {% for style in __SELF__.palettes %}
-                    new ContentTools.Style('{{ style.name ? style.name : style.class }}', '{{ style.class }}', {{ style.allowed_tags|json_encode()|raw }}),
-                {% endfor %}
-            ]);
-            editor.toolbox().tools([
-                [
-                    {% for value in __SELF__.buttons %}
-                        '{{ value }}',
-                    {% endfor %}
-                ],
-                [
-                    'undo',
-                    'redo',
-                    'remove'
-                ]
-            ]);
-            {% if __SELF__.allowEmptyParagraphs %}
-                if (typeof enableEmptyParagraphs === 'function') {
-                    enableEmptyParagraphs();
+        (function () {
+            function initContentEditorConfig() {
+                if (typeof ContentTools === 'undefined' || typeof editor === 'undefined') {
+                    return;
                 }
-            {% endif %}
+                ContentTools.StylePalette.add([
+                    {% for style in __SELF__.palettes %}
+                        new ContentTools.Style({{ (style.name ?: style.class)|json_encode()|raw }}, {{ style.class|json_encode()|raw }}, {{ style.allowed_tags|json_encode()|raw }}),
+                    {% endfor %}
+                ]);
+                editor.toolbox().tools([
+                    [
+                        {% for value in __SELF__.buttons %}
+                            {{ value|json_encode()|raw }},
+                        {% endfor %}
+                    ],
+                    [
+                        'undo',
+                        'redo',
+                        'remove'
+                    ]
+                ]);
+                {% if __SELF__.allowEmptyParagraphs %}
+                    if (typeof enableEmptyParagraphs === 'function') {
+                        enableEmptyParagraphs();
+                    }
+                {% endif %}
+            }
+
+            var useTurbo = typeof oc !== 'undefined' && (
+                typeof oc.useTurbo === 'function' ? oc.useTurbo() : Boolean(oc.useTurbo)
+            );
+            var eventName = useTurbo ? 'page:loaded' : 'DOMContentLoaded';
+
+            if (!useTurbo && document.readyState !== 'loading') {
+                initContentEditorConfig();
+            } else {
+                document.addEventListener(eventName, initContentEditorConfig);
+            }
+        })();
         /* CONTENT EDITOR SCRIPT END */
-        });
     </script>
 {% endput %}
-{% put styles  %}
+{% put styles %}
     <link rel="stylesheet" href="/contenteditor/styles">
 {% endput %}

@@ -23,9 +23,9 @@ class ContentEditor extends ComponentBase
     public $palettes;
     public $allowEmptyParagraphs;
 
-    public $renderCount;
+    public $renderCount = 0;
 
-    protected $defaultProperties;
+    protected ?array $defaultProperties = null;
 
     public function setProperties($properties)
     {
@@ -36,7 +36,7 @@ class ContentEditor extends ComponentBase
         parent::setProperties($properties);
     }
 
-    public function componentDetails()
+    public function componentDetails(): array
     {
         return [
             'name' => 'Content Editor',
@@ -44,7 +44,7 @@ class ContentEditor extends ComponentBase
         ];
     }
 
-    public function defineProperties()
+    public function defineProperties(): array
     {
         return [
             'file' => [
@@ -76,12 +76,12 @@ class ContentEditor extends ComponentBase
         ];
     }
 
-    public function getFileOptions()
+    public function getFileOptions(): array
     {
         return Content::sortBy('baseFileName')->lists('baseFileName', 'fileName');
     }
 
-    public function onRun()
+    public function onRun(): void
     {
         if ($this->checkEditor()) {
 
@@ -143,7 +143,7 @@ class ContentEditor extends ComponentBase
         }
     }
 
-    public function onSave()
+    public function onSave(): void
     {
         if ($this->checkEditor()) {
 
@@ -167,7 +167,7 @@ class ContentEditor extends ComponentBase
         }
     }
 
-    public function getFile($variables = [])
+    public function getFile(array $variables = []): mixed
     {
         foreach ($this->getFileCandidates() as $candidate) {
             if (Content::load($this->getTheme(), $candidate)) {
@@ -182,7 +182,7 @@ class ContentEditor extends ComponentBase
         return '';
     }
 
-    protected function createPlaceholderFile($variables = [])
+    protected function createPlaceholderFile(array $variables = []): mixed
     {
         $markup = $this->formatPlaceholder($this->placeholder);
 
@@ -198,7 +198,7 @@ class ContentEditor extends ComponentBase
         return $this->renderContent($this->file, $variables);
     }
 
-    protected function formatPlaceholder($placeholder)
+    protected function formatPlaceholder(mixed $placeholder): string
     {
         $placeholder = (string) $placeholder;
 
@@ -206,7 +206,7 @@ class ContentEditor extends ComponentBase
             return $placeholder;
         }
 
-        $extension = strtolower(pathinfo($this->file, PATHINFO_EXTENSION));
+        $extension = strtolower(pathinfo((string) $this->file, PATHINFO_EXTENSION));
         if (in_array($extension, ['', 'htm', 'html'], true) && strip_tags($placeholder) === $placeholder) {
             return '<p>' . $placeholder . '</p>';
         }
@@ -214,7 +214,7 @@ class ContentEditor extends ComponentBase
         return $placeholder;
     }
 
-    protected function extractContentVariables()
+    protected function extractContentVariables(): array
     {
         $properties = $this->getProperties();
         $definedProperties = $this->defineProperties();
@@ -228,7 +228,7 @@ class ContentEditor extends ComponentBase
         return $variables;
     }
 
-    protected function getFileCandidates()
+    protected function getFileCandidates(): array
     {
         $candidates = [$this->file];
 
@@ -238,10 +238,10 @@ class ContentEditor extends ComponentBase
             $defaultLocale = $translate->getDefaultLocale();
 
             // Fall back to legacy suffix file for the active locale before falling back to default locale
-            $candidates[] = $this->addLocaleSuffix($this->defaultFile, $locale);
+            $candidates[] = $this->addLocaleSuffix((string) $this->defaultFile, (string) $locale);
 
             if ($locale !== $defaultLocale) {
-                $candidates[] = $this->addLocaleFolder($this->defaultFile, $defaultLocale);
+                $candidates[] = $this->addLocaleFolder((string) $this->defaultFile, (string) $defaultLocale);
             }
         }
 
@@ -250,9 +250,11 @@ class ContentEditor extends ComponentBase
         return array_values(array_unique(array_filter($candidates)));
     }
 
-    public function setFile($file)
+    public function setFile(?string $file): string
     {
-        // Compatability with RainLab.Translate
+        $file = (string) $file;
+
+        // Compatibility with RainLab.Translate
         if ($this->translateExists()) {
             return $this->setTranslateFile($file);
         }
@@ -260,15 +262,17 @@ class ContentEditor extends ComponentBase
         return $file;
     }
 
-    public function setTranslateFile($file)
+    public function setTranslateFile(?string $file): string
     {
-        if (empty($file)) {
+        $file = (string) $file;
+
+        if ($file === '') {
             return $file;
         }
 
         $translate = Translator::instance();
-        $defaultLocale = $translate->getDefaultLocale();
-        $locale = $translate->getLocale();
+        $defaultLocale = (string) $translate->getDefaultLocale();
+        $locale = (string) $translate->getLocale();
 
         if ($this->useLocaleFolders()) {
             $localizedFile = $this->addLocaleFolder($file, $locale);
@@ -281,7 +285,7 @@ class ContentEditor extends ComponentBase
             return $localizedFile;
         }
 
-        // Compability with Rainlab.StaticPage
+        // Compatibility with RainLab.StaticPage
         // StaticPages content does not append default locale to file.
         if ($this->fileExists($file) && $locale === $defaultLocale) {
             return $file;
@@ -290,12 +294,12 @@ class ContentEditor extends ComponentBase
         return $this->addLocaleSuffix($file, $locale);
     }
 
-    protected function useLocaleFolders()
+    protected function useLocaleFolders(): bool
     {
         return Settings::get('locale_structure', Settings::LOCALE_STRUCTURE_SUFFIX) === Settings::LOCALE_STRUCTURE_FOLDER;
     }
 
-    protected function addLocaleFolder($file, $locale)
+    protected function addLocaleFolder(string $file, string $locale): string
     {
         $normalizedFile = ltrim($file, '/');
 
@@ -303,14 +307,14 @@ class ContentEditor extends ComponentBase
             return $file;
         }
 
-        if (strpos($normalizedFile, $locale . '/') === 0) {
+        if (str_starts_with($normalizedFile, $locale . '/')) {
             return $normalizedFile;
         }
 
         return $locale . '/' . $normalizedFile;
     }
 
-    protected function addLocaleSuffix($file, $locale)
+    protected function addLocaleSuffix(string $file, string $locale): string
     {
         $lastSlash = strrpos($file, '/');
         $lastDot = strrpos($file, '.');
@@ -322,18 +326,26 @@ class ContentEditor extends ComponentBase
         return $file . '.' . $locale;
     }
 
-    public function checkEditor()
+    public function checkEditor(): bool
     {
         $backendUser = BackendAuth::getUser();
-        return $backendUser && $backendUser->hasAccess('samuell.contenteditor.editor');
+
+        return (bool) ($backendUser && $backendUser->hasAccess('samuell.contenteditor.editor'));
     }
 
-    public function fileExists($file)
+    public function fileExists(?string $file): bool
     {
-        return File::exists((new Content)->getFilePath($file));
+        if ($file === null || $file === '') {
+            return false;
+        }
+
+        $theme = $this->getTheme();
+        $content = $theme ? Content::inTheme($theme) : new Content;
+
+        return File::exists($content->getFilePath($file));
     }
 
-    public function translateExists()
+    public function translateExists(): bool
     {
         return class_exists(Translator::class);
     }
