@@ -81,3 +81,11 @@
     - Deduplicate uploaded image filenames on collision and guard empty save filenames
     - Add 14 new backend translations (16 locales total) and localize plugin, permissions, and component inspector labels
     - Add automated PHP and TypeScript test suites and GitHub Actions CI
+2.2.0:
+    - Localize front-end ContentTools UI across all 16 supported locales
+    - Add per-block folder property for Media Library browsing and image uploads
+    - Add horizontal rule (hr) toolbar tool
+    - Support multiple space-separated CSS classes in Style Palettes and expand allowed tags (a, ul, ol, li, blockquote, pre, code)
+    - Add element id property and preserve class/id wrapper for non-fixture blocks in visitor view
+    - Add sanitized SVG image upload and browsing support
+    - Add server-side image rotation (CW/CCW) in ImageDialog and replace Media Library folder emoji with inline SVGs

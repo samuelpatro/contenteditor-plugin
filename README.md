@@ -1,10 +1,10 @@
-# <img src="https://octobercms.com/storage/app/uploads/public/579/a5b/cc1/thumb_5108_64x64_0_0_auto.png" width="60px" valign="center" alt="Content Editor for OctoberCMS"> Content Editor for OctoberCMS
+# <img src="docs/images/logo.png" width="60px" valign="center" alt="Content Editor for OctoberCMS"> Content Editor for OctoberCMS
 
 Edit content files directly on front-end pages using ContentTools.
 
 https://octobercms.com/plugin/samuell-contenteditor
 
-<img src="https://octobercms.com/storage/app/uploads/public/5e1/21f/14d/5e121f14dc10a304078423.png" alt="Content Editor preview">
+<img src="docs/images/preview.png" alt="Content Editor preview">
 
 ### Requirements
 
@@ -43,13 +43,15 @@ Grant backend users the following permissions under **Settings -> Administrators
 * `file`: Content block filename to edit, optional. Creates the file automatically if it does not exist.
 * `fixture`: Fixed HTML tag name for inline text blocks with a simplified toolbar (headers, spans, etc.).
 * `tools`: Comma-separated list of enabled tools (`*` enables all default tools; leave empty to use the buttons configured in Content Editor Settings).
-* `class`: CSS class or classes applied to the block element (mostly useful for fixtures).
+* `class`: CSS class or classes applied to the block element (renders a wrapping `<div>` for non-fixture blocks when set, keeping editor and visitor layouts consistent).
+* `id`: HTML `id` attribute applied to the block element.
+* `folder`: Per-block Media Library folder for image uploads and browsing (defaults to the global Images folder setting).
 * `placeholder`: Initial text or HTML used to create the content file on first render when it does not exist yet.
 
 Example:
 
 ```twig
-{% component 'contenteditor' file="filename_in_content.htm" fixture="h3" tools="bold,italic" class="my-class" placeholder="Initial heading" %}
+{% component 'contenteditor' file="filename_in_content.htm" fixture="h3" id="hero-title" class="my-class" folder="hero" tools="bold,italic" placeholder="Initial heading" %}
 ```
 
 ##### Passing variables
@@ -79,8 +81,12 @@ In locale folder mode, missing translations automatically fall back to any exist
 
 ##### Images and video
 
-* **Image dialog**: Upload images to the configured Media Library folder (or to the currently open folder), browse existing server images via the built-in **Media Library** picker with cropping support, or insert images directly by URL. Duplicate upload filenames are automatically deduplicated (`-1`, `-2`, etc.) to avoid overwriting existing files.
+* **Image dialog**: Upload raster images or sanitized `.svg` files to the configured Media Library folder (or to a per-block `folder` or currently open folder), browse existing server images via the built-in **Media Library** picker, rotate and crop images on the server, or insert images directly by URL. Duplicate upload filenames are automatically deduplicated (`-1`, `-2`, etc.) to avoid overwriting existing files.
 * **Video dialog**: Paste a YouTube or Vimeo link for iframe embeds, or paste a direct HTML5 video URL (`.mp4`, `.m4v`, `.webm`, `.ogv`, `.ogg`) or toggle **HTML5** to insert a native `<video controls>` element.
+
+##### Translations
+
+Both backend settings and the front-end ContentTools editor UI automatically localize to the active locale across 16 languages (`en`, `sk`, `cs`, `de`, `es`, `fr`, `hu`, `it`, `ja`, `nl`, `pl`, `pt-br`, `sv`, `tr`, `uk`, `zh-cn`).
 
 ##### Editor settings
 
@@ -90,7 +96,7 @@ In **Settings -> Content Editor Settings**, you can configure:
 * **Images folder name**: Default Media Library folder for uploaded images.
 * **Allow empty paragraphs**: Opt-in setting to preserve empty `<p>` blocks for vertical spacing instead of detaching them on blur.
 * **Multilingual file structure**: Choose between filename suffix and locale folder layout when using RainLab.Translate.
-* **Style palettes** and **Additional CSS**: Define reusable CSS/LESS classes and allowed tags for editors.
+* **Style palettes** and **Additional CSS**: Define reusable CSS/LESS classes (including multiple space-separated classes such as `btn btn-primary`) and allowed tags (`a`, `p`, `img`, `video`, `ul`, `ol`, `blockquote`, headings, etc.) for editors.
 
 ##### Tools list
 
@@ -113,6 +119,7 @@ In **Settings -> Content Editor Settings**, you can configure:
 * `indent`: Indent
 * `unindent`: Unindent
 * `line-break`: Line break (`<br>`)
+* `hr`: Horizontal rule (`<hr>`)
 * `image`: Image upload, Media Library, and URL
 * `video`: Video embed and HTML5 `<video>`
 * `preformatted`: Preformatted (`<pre>`)
