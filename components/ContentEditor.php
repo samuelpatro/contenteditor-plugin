@@ -21,6 +21,7 @@ class ContentEditor extends ComponentBase
     public $placeholder;
     public $buttons;
     public $palettes;
+    public $allowEmptyParagraphs;
 
     public $renderCount;
 
@@ -86,6 +87,7 @@ class ContentEditor extends ComponentBase
 
             $this->buttons = Settings::get('enabled_buttons');
             $this->palettes = Settings::get('style_palettes');
+            $this->allowEmptyParagraphs = (bool) Settings::get('allow_empty_paragraphs', false);
 
             // put content tools js + css
             $this->addCss('assets/content-tools.min.css');
