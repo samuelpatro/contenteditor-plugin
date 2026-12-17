@@ -1,0 +1,78 @@
+import './types';
+import { enableEmptyParagraphs } from './empty-paragraphs';
+import { imageUploader } from './image-uploader';
+import { registerCustomTools } from './tools';
+import { findRegionElement, parseDataTools, unwrapFixtureHtml } from './utils';
+import { setupHtml5VideoSupport } from './video-dialog';
+
+/*
+ * Load ContentTools
+ */
+const editor = ContentTools.EditorApp.get();
+editor.init('[data-editable], [data-fixture]', 'data-file', (domElement: HTMLElement) =>
+    domElement.hasAttribute('data-fixture')
+);
+
+registerCustomTools();
+setupHtml5VideoSupport();
+ContentTools.IMAGE_UPLOADER = imageUploader;
+
+/*
+ * Save event
+ */
+editor.addEventListener<{ regions: Record<string, string> }>('saved', function (ev) {
+    editor.busy(true);
+    const regions = ev.detail().regions;
+
+    for (const name of Object.keys(regions)) {
+        const regionElement = findRegionElement(name);
+        if (!regionElement) {
+            continue;
+        }
+        const component = regionElement.dataset.component;
+        if (!component) {
+            continue;
+        }
+        const content = regionElement.hasAttribute('data-fixture')
+            ? unwrapFixtureHtml(regions[name], regionElement.tagName)
+            : regions[name];
+
+        oc.ajax(component, {
+            data: {
+                file: name,
+                content,
+            },
+        });
+    }
+
+    new ContentTools.FlashUI('ok');
+    setTimeout(() => {
+        editor.busy(false);
+    }, 600);
+});
+
+/*
+ * Region / Fixture focus toolbar switching
+ */
+let defaultTools: string[][] | null = null;
+ContentEdit.Root.get().bind('focus', (element) => {
+    if (!element || typeof element.closest !== 'function') {
+        return;
+    }
+
+    if (defaultTools === null) {
+        defaultTools = editor.toolbox().tools();
+    }
+
+    const region = element.closest((node) => node.type() === 'Region' || node.type() === 'Fixture');
+    const dataTools = region && region.domElement() ? region.domElement().dataset.tools : undefined;
+    const tools = parseDataTools(dataTools, defaultTools, ContentTools.DEFAULT_TOOLS, element.isFixed());
+
+    if (editor.toolbox().tools() !== tools) {
+        editor.toolbox().tools(tools);
+    }
+});
+
+// Expose globals expected by components/contenteditor/scripts.htm
+window.editor = editor;
+window.enableEmptyParagraphs = enableEmptyParagraphs;

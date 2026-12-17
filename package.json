@@ -1,0 +1,14 @@
+{
+  "name": "samuell-contenteditor-plugin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build resources/ts/index.ts --outfile assets/contenteditor.js --target browser --format iife",
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.8.0"
+  }
+}
