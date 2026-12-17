@@ -4,7 +4,12 @@ Edit content from front-end.
 
 http://octobercms.com/plugin/samuell-contenteditor
 
-<img src="https://octobercms.com/storage/app/uploads/public/5e1/21f/14d/5e121f14dc10a304078423.png">
+<img src="https://octobercms.com/storage/app/uploads/public/5e121f14dc10a304078423.png">
+
+### Requirements
+
+* OctoberCMS v4 or v5 (use v1.3.6 for OctoberCMS v3 and older PHP versions)
+* PHP 8.2 or higher
 
 ### How to use it? It`s simple.
 
@@ -19,11 +24,11 @@ http://octobercms.com/plugin/samuell-contenteditor
 
 ##### Properties
 
-* file - Content block filename to edit, optional. If doesnt exists it will autocreate
-* fixture - Fixed name for content block, useful for inline texts (headers, spans...)
-* tools - List of enabled tools, comma separated (for all default tools use `*` or leave empty to get all tools defined in settings of Content Editor)
-* class - Class for element, mostly useful for fixtures
-* placeholder - Initial text or HTML used to create the content file when it does not exist yet
+* `file` - Content block filename to edit, optional. If it does not exist, it will autocreate on save (or on first render when `placeholder` is set).
+* `fixture` - Fixed tag name for content block, useful for inline texts (headers, spans, etc.).
+* `tools` - List of enabled tools, comma separated (for all default tools use `*`, or leave empty to use the tools configured in Content Editor Settings).
+* `class` - CSS class or classes for the element, mostly useful for fixtures.
+* `placeholder` - Initial text or HTML used to create the content file when it does not exist yet.
 
 *Example:*
 ```twig
@@ -32,7 +37,7 @@ http://octobercms.com/plugin/samuell-contenteditor
 
 ##### Passing variables
 
-Any extra parameters passed to the component tag are forwarded to the content block, matching October CMS content block variable syntax:
+Any extra parameters passed to the component tag are forwarded to the content block, matching OctoberCMS content block variable syntax:
 
 ```twig
 {% component 'contenteditor' file="welcome.htm" name="John" city="New York" %}
@@ -54,10 +59,25 @@ When RainLab.Translate is installed, you can choose how translated content files
 
 In locale folder mode, missing translations automatically fall back to any existing legacy suffix file, the default locale folder file, and then the base file path.
 
+##### Images and video
+
+* **Image dialog**: upload images directly to the configured Media Library folder (or to the currently open folder), browse existing images via the built-in **Media Library** picker with cropping support, or insert images directly by URL.
+* **Video dialog**: paste a YouTube or Vimeo link for iframe embeds, or paste a direct HTML5 video URL (`.mp4`, `.m4v`, `.webm`, `.ogv`, `.ogg`) or toggle **HTML5** to insert a native `<video controls>` element.
+
+##### Editor settings
+
+In **Settings -> Content Editor Settings**, you can configure:
+
+* **Buttons**: choose which ContentTools toolbar buttons are enabled by default.
+* **Images folder name**: default Media Library folder for uploaded images.
+* **Allow empty paragraphs**: opt-in setting to preserve empty `<p>` blocks for vertical spacing instead of detaching them on blur.
+* **Multilingual file structure**: choose between filename suffix and locale folder layout when using RainLab.Translate.
+* **Style palettes** and **Additional CSS**: define reusable CSS/LESS classes and allowed tags for editors.
+
 ##### Tools list
 
-* `bold`           => Bold (b)
-* `italic`         => Italic (i)
+* `bold`           => Bold (strong)
+* `italic`         => Italic (em)
 * `link`           => Link (a)
 * `small`          => Small (small)
 * `align-left`     => Align left
@@ -79,4 +99,4 @@ In locale folder mode, missing translations automatically fall back to any exist
 * `video`          => Video
 * `preformatted`   => Preformatted (pre)
 
-*Inspired by [Editable plugin](http://octobercms.com/plugin/rainlab-editable) and using Content tools editor  http://getcontenttools.com.*
+*Inspired by [Editable plugin](http://octobercms.com/plugin/rainlab-editable) and using Content tools editor http://getcontenttools.com.*

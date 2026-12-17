@@ -63,3 +63,13 @@
     - OCMS v3 support
     - JS optimalizations
     - Code cleanup
+2.0.0:
+    - OctoberCMS v4 and v5 support, require PHP 8.2+
+    - Fix property, cache, script, and toolbar isolation across multiple blocks on a page
+    - Add placeholder property to auto-create missing content files
+    - Add Allow empty paragraphs setting
+    - Support passing variables to content editor blocks
+    - Add HTML5 video support in video dialog
+    - Add multilingual locale folder hierarchy option for RainLab.Translate
+    - Allow inserting images by URL in image dialog
+    - Integrate Media Library browser and folder uploads into image dialog
