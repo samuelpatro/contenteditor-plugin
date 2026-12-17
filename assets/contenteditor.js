@@ -587,8 +587,10 @@ function extractAltFromUrl(url) {
 }
 
 function imageUploader(dialog) {
-    var image, xhr, xhrComplete, xhrProgress, urlInput, urlButton;
+    var image, xhr, xhrComplete, xhrProgress, urlInput, urlButton, mediaButton, mediaBrowser, currentFolder;
     var urlLoadToken = 0;
+    var mediaOpen = false;
+    var mediaRequestToken = 0;
 
     function resetExternalState() {
         urlLoadToken += 1;
@@ -603,6 +605,17 @@ function imageUploader(dialog) {
         }
     }
 
+    function closeMediaBrowser() {
+        mediaRequestToken += 1;
+        mediaOpen = false;
+        if (mediaBrowser && mediaBrowser.parentNode) {
+            mediaBrowser.parentNode.removeChild(mediaBrowser);
+        }
+        if (dialog.domElement()) {
+            ContentEdit.removeCSSClass(dialog.domElement(), 'ct-image-dialog--media');
+        }
+    }
+
     function loadImageFromUrl(rawUrl) {
         var url = (rawUrl || '').trim();
         if (!isSafeImageUrl(url)) {
@@ -610,6 +623,7 @@ function imageUploader(dialog) {
             return;
         }
 
+        closeMediaBrowser();
         urlLoadToken += 1;
         var token = urlLoadToken;
         dialog.busy(true);
@@ -647,12 +661,271 @@ function imageUploader(dialog) {
         probe.src = url;
     }
 
-    // Mount URL input alongside Upload button
+    function selectMediaFile(file, thumbEl) {
+        mediaRequestToken += 1;
+        var token = mediaRequestToken;
+
+        function populateWithSize(width, height) {
+            if (token !== mediaRequestToken || !dialog.isMounted()) {
+                return;
+            }
+            dialog.busy(false);
+            resetExternalState();
+            closeMediaBrowser();
+            image = {
+                size: [width, height],
+                alt: file.name,
+                url: file.url,
+                filePath: file.path
+            };
+            dialog.populate(image.url, image.size);
+        }
+
+        if (thumbEl && thumbEl.complete && thumbEl.naturalWidth > 0 && thumbEl.naturalHeight > 0) {
+            populateWithSize(thumbEl.naturalWidth, thumbEl.naturalHeight);
+            return;
+        }
+
+        dialog.busy(true);
+        var probe = new Image();
+        probe.onload = function () {
+            var width = probe.naturalWidth || probe.width;
+            var height = probe.naturalHeight || probe.height;
+            if (!width || !height) {
+                if (token === mediaRequestToken && dialog.isMounted()) {
+                    dialog.busy(false);
+                    new ContentTools.FlashUI('no');
+                }
+                return;
+            }
+            populateWithSize(width, height);
+        };
+        probe.onerror = function () {
+            if (token === mediaRequestToken && dialog.isMounted()) {
+                dialog.busy(false);
+                new ContentTools.FlashUI('no');
+            }
+        };
+        probe.src = file.url;
+    }
+
+    function renderMediaBrowser(data) {
+        if (!mediaBrowser) {
+            return;
+        }
+
+        while (mediaBrowser.firstChild) {
+            mediaBrowser.removeChild(mediaBrowser.firstChild);
+        }
+
+        var header = document.createElement('div');
+        header.setAttribute('class', 'ct-media-browser__header');
+
+        var breadcrumbs = document.createElement('div');
+        breadcrumbs.setAttribute('class', 'ct-media-browser__breadcrumbs');
+
+        var rootCrumb = document.createElement('button');
+        rootCrumb.setAttribute('type', 'button');
+        rootCrumb.setAttribute('class', 'ct-media-browser__crumb');
+        rootCrumb.textContent = ContentEdit._('Media');
+        rootCrumb.addEventListener('click', function () {
+            loadMediaFolder('/');
+        });
+        breadcrumbs.appendChild(rootCrumb);
+
+        var folderPath = data.folder || '/';
+        if (folderPath !== '/') {
+            var parts = folderPath.replace(/^\/+|\/+$/g, '').split('/');
+            var accum = '';
+            for (var i = 0; i < parts.length; i++) {
+                accum += '/' + parts[i];
+                var sep = document.createElement('span');
+                sep.setAttribute('class', 'ct-media-browser__sep');
+                sep.textContent = '/';
+                breadcrumbs.appendChild(sep);
+
+                (function (targetPath, label) {
+                    var crumb = document.createElement('button');
+                    crumb.setAttribute('type', 'button');
+                    crumb.setAttribute('class', 'ct-media-browser__crumb');
+                    crumb.textContent = label;
+                    crumb.addEventListener('click', function () {
+                        loadMediaFolder(targetPath);
+                    });
+                    breadcrumbs.appendChild(crumb);
+                })(accum, parts[i]);
+            }
+        }
+        header.appendChild(breadcrumbs);
+
+        var closeBtn = document.createElement('button');
+        closeBtn.setAttribute('type', 'button');
+        closeBtn.setAttribute('class', 'ct-media-browser__close');
+        closeBtn.textContent = '×';
+        closeBtn.setAttribute('title', ContentEdit._('Close'));
+        closeBtn.addEventListener('click', function () {
+            closeMediaBrowser();
+        });
+        header.appendChild(closeBtn);
+        mediaBrowser.appendChild(header);
+
+        var grid = document.createElement('div');
+        grid.setAttribute('class', 'ct-media-browser__grid');
+
+        if (data.parent !== null && data.parent !== undefined) {
+            var parentTile = document.createElement('button');
+            parentTile.setAttribute('type', 'button');
+            parentTile.setAttribute('class', 'ct-media-browser__item ct-media-browser__item--folder');
+
+            var parentIcon = document.createElement('div');
+            parentIcon.setAttribute('class', 'ct-media-browser__folder-icon');
+            parentIcon.textContent = '↑';
+            parentTile.appendChild(parentIcon);
+
+            var parentLabel = document.createElement('div');
+            parentLabel.setAttribute('class', 'ct-media-browser__label');
+            parentLabel.textContent = '..';
+            parentTile.appendChild(parentLabel);
+
+            parentTile.addEventListener('click', function () {
+                loadMediaFolder(data.parent);
+            });
+            grid.appendChild(parentTile);
+        }
+
+        var folders = data.folders || [];
+        for (var f = 0; f < folders.length; f++) {
+            (function (folder) {
+                var tile = document.createElement('button');
+                tile.setAttribute('type', 'button');
+                tile.setAttribute('class', 'ct-media-browser__item ct-media-browser__item--folder');
+
+                var icon = document.createElement('div');
+                icon.setAttribute('class', 'ct-media-browser__folder-icon');
+                icon.textContent = '📁';
+                tile.appendChild(icon);
+
+                var label = document.createElement('div');
+                label.setAttribute('class', 'ct-media-browser__label');
+                label.textContent = folder.name;
+                label.setAttribute('title', folder.name);
+                tile.appendChild(label);
+
+                tile.addEventListener('click', function () {
+                    loadMediaFolder(folder.path);
+                });
+                grid.appendChild(tile);
+            })(folders[f]);
+        }
+
+        var files = data.files || [];
+        for (var j = 0; j < files.length; j++) {
+            (function (file) {
+                var tile = document.createElement('button');
+                tile.setAttribute('type', 'button');
+                tile.setAttribute('class', 'ct-media-browser__item ct-media-browser__item--image');
+
+                var thumbWrap = document.createElement('div');
+                thumbWrap.setAttribute('class', 'ct-media-browser__thumb');
+
+                var thumb = document.createElement('img');
+                thumb.setAttribute('src', file.url);
+                thumb.setAttribute('alt', file.name);
+                thumb.setAttribute('loading', 'lazy');
+                thumbWrap.appendChild(thumb);
+                tile.appendChild(thumbWrap);
+
+                var label = document.createElement('div');
+                label.setAttribute('class', 'ct-media-browser__label');
+                label.textContent = file.name;
+                label.setAttribute('title', file.name);
+                tile.appendChild(label);
+
+                tile.addEventListener('click', function () {
+                    selectMediaFile(file, thumb);
+                });
+                grid.appendChild(tile);
+            })(files[j]);
+        }
+
+        if (!folders.length && !files.length) {
+            var empty = document.createElement('div');
+            empty.setAttribute('class', 'ct-media-browser__empty');
+            empty.textContent = ContentEdit._('No images in this folder');
+            grid.appendChild(empty);
+        }
+
+        mediaBrowser.appendChild(grid);
+    }
+
+    function loadMediaFolder(folder) {
+        mediaRequestToken += 1;
+        var token = mediaRequestToken;
+
+        var url = siteUrl + '/contenteditor/media/list';
+        if (folder !== undefined && folder !== null && folder !== '') {
+            url += '?folder=' + encodeURIComponent(folder);
+        }
+
+        dialog.busy(true);
+        var req = new XMLHttpRequest();
+        req.addEventListener('readystatechange', function (ev) {
+            if (parseInt(ev.target.readyState, 10) !== 4) {
+                return;
+            }
+            if (token !== mediaRequestToken || !dialog.isMounted()) {
+                return;
+            }
+            dialog.busy(false);
+
+            if (parseInt(ev.target.status, 10) === 200) {
+                try {
+                    var data = JSON.parse(ev.target.responseText);
+                    currentFolder = data.folder || '/';
+                    mediaOpen = true;
+                    if (!mediaBrowser) {
+                        mediaBrowser = document.createElement('div');
+                        mediaBrowser.setAttribute('class', 'ct-media-browser');
+                    }
+                    if (mediaBrowser.parentNode !== dialog._domView) {
+                        dialog._domView.appendChild(mediaBrowser);
+                    }
+                    ContentEdit.addCSSClass(dialog.domElement(), 'ct-image-dialog--media');
+                    renderMediaBrowser(data);
+                } catch (e) {
+                    new ContentTools.FlashUI('no');
+                }
+            } else {
+                new ContentTools.FlashUI('no');
+            }
+        });
+        req.open('GET', url, true);
+        req.send();
+    }
+
+    // Mount Media Library button and URL input alongside Upload button
     dialog.addEventListener('imageuploader.mount', function () {
         var leftGroup = dialog._domControls && dialog._domControls.querySelector('.ct-control-group--left');
         if (!leftGroup) {
             return;
         }
+
+        mediaButton = ContentTools.DialogUI.createDiv([
+            'ct-control',
+            'ct-control--text',
+            'ct-control--media'
+        ]);
+        mediaButton.textContent = ContentEdit._('Media Library');
+        leftGroup.appendChild(mediaButton);
+
+        mediaButton.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            if (mediaOpen) {
+                closeMediaBrowser();
+            } else {
+                loadMediaFolder(currentFolder);
+            }
+        });
 
         urlInput = document.createElement('input');
         urlInput.setAttribute('class', 'ct-image-dialog__url-input');
@@ -695,9 +968,13 @@ function imageUploader(dialog) {
     });
 
     dialog.addEventListener('imageuploader.unmount', function () {
+        closeMediaBrowser();
         urlLoadToken += 1;
         urlInput = null;
         urlButton = null;
+        mediaButton = null;
+        mediaBrowser = null;
+        currentFolder = null;
     });
 
 
@@ -759,6 +1036,7 @@ function imageUploader(dialog) {
     // Image clear
     dialog.addEventListener('imageuploader.clear', function () {
         resetExternalState();
+        closeMediaBrowser();
         dialog.clear();
         image = null;
     });
@@ -773,6 +1051,8 @@ function imageUploader(dialog) {
 
     // Image upload
     dialog.addEventListener('imageuploader.fileready', function (ev) {
+        var uploadFolder = mediaOpen ? currentFolder : null;
+        closeMediaBrowser();
         resetExternalState();
 
         // Upload a file to the server
@@ -825,6 +1105,9 @@ function imageUploader(dialog) {
         // Build the form data to post to the server
         formData = new FormData();
         formData.append('image', file);
+        if (uploadFolder) {
+            formData.append('folder', uploadFolder);
+        }
 
         // Make the request
         xhr = new XMLHttpRequest();

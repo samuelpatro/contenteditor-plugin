@@ -54,23 +54,27 @@ class ImageController extends Controller
                 throw new ApplicationException(Lang::get('backend::lang.media.type_blocked'));
             }
 
-            $path = Settings::get('image_folder', 'contenteditor');
+            $folder = Input::get('folder');
+            $path = ($folder !== null && $folder !== '')
+                ? $folder
+                : Settings::get('image_folder', 'contenteditor');
             $path = MediaLibrary::validatePath($path);
+            $targetPath = rtrim($path, '/') . '/' . $fileName;
 
             $realPath = empty(trim($uploadedFile->getRealPath()))
                 ? $uploadedFile->getPath() . DIRECTORY_SEPARATOR . $uploadedFile->getFileName()
                 : $uploadedFile->getRealPath();
 
             MediaLibrary::instance()->put(
-                $path . '/' . $fileName,
+                $targetPath,
                 File::get($realPath)
             );
 
             list($width, $height) = getimagesize($uploadedFile);
 
             return Response::json([
-                'url' => MediaLibrary::instance()->getPathUrl($path . '/' . $fileName),
-                'filePath' => $path . '/' . $fileName,
+                'url' => MediaLibrary::instance()->getPathUrl($targetPath),
+                'filePath' => $targetPath,
                 'filename' => $fileName,
                 'size' => [
                     $width,
@@ -88,16 +92,16 @@ class ImageController extends Controller
         $crop = post('crop');
         $width = post('width');
         $height = post('height');
-        $filePath = post('filePath');
-        $relativeFilePath = config('cms.storage.media.path', config('filesystems.disks.media.url')) . $filePath;
+        $filePath = MediaLibrary::validatePath(post('filePath'));
+        $mediaPathPrefix = config('cms.storage.media.path', config('filesystems.disks.media.url'));
+        $relativeFilePath = $mediaPathPrefix . $filePath;
 
         if ($crop && $crop != '0,0,1,1') {
             $crop = explode(',', $crop);
 
-            $file = MediaLibrary::instance()->get(post('filePath'));
-            $tempDirectory = temp_path() . '/contenteditor';
-            $tempFilePath = temp_path() . post('filePath');
-            File::makeDirectory($tempDirectory, 0777, true, true);
+            $file = MediaLibrary::instance()->get($filePath);
+            $tempFilePath = temp_path() . $filePath;
+            File::makeDirectory(dirname($tempFilePath), 0777, true, true);
 
             if (!File::put($tempFilePath, $file)) {
                 throw new SystemException('Error saving remote file to a temporary location.');
@@ -115,12 +119,14 @@ class ImageController extends Controller
                 )
                 ->save($tempFilePath, 100);
 
-            $pathParts = pathinfo(post('filePath'));
-            $newFilePath = $pathParts['dirname'] . '/' . $pathParts['filename'] . '-c.' . $pathParts['extension'];
+            $pathParts = pathinfo($filePath);
+            $dirPrefix = rtrim($pathParts['dirname'], '/\\');
+            $newFilePath = $dirPrefix . '/' . $pathParts['filename'] . '-c.' . $pathParts['extension'];
 
             MediaLibrary::instance()->put($newFilePath, file_get_contents($tempFilePath));
 
             $url = MediaLibrary::instance()->getPathUrl($newFilePath);
+            $relativeFilePath = $mediaPathPrefix . $newFilePath;
         }
 
         return Response::json([
