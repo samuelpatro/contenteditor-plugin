@@ -2,6 +2,7 @@
 
 use Samuell\ContentEditor\Http\Controllers\AdditionalStylesController;
 use Samuell\ContentEditor\Http\Controllers\ImageController;
+use Samuell\ContentEditor\Http\Controllers\MediaController;
 use Samuell\ContentEditor\Http\Middleware\EditorPermissionsMiddleware;
 
 Route::group(['prefix' => 'contenteditor'], function () {
@@ -10,6 +11,7 @@ Route::group(['prefix' => 'contenteditor'], function () {
         ->group(function () {
             Route::post('image/upload', [ImageController::class, 'upload']);
             Route::post('image/save', [ImageController::class, 'save']);
+            Route::get('media/list', [MediaController::class, 'list']);
         });
 
     // Additional styles route
