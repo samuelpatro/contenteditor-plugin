@@ -137,6 +137,7 @@ Frontend source files live in `resources/ts/` and are bundled into `assets/conte
 ```bash
 bun install
 bun run typecheck
+bun run lint
 bun run build
 bun test
 php tests/php/run.php

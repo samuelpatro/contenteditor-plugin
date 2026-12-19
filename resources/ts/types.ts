@@ -98,8 +98,9 @@ export interface ContentEditTextInstance extends ContentEditNode {
     _syncContent(): void;
     _attributesToString(): string;
     updateInnerHTML(): void;
-    html(indent?: string): string;
-    _keyReturn(ev: KeyboardEvent): void;
+    blur: (this: ContentEditTextInstance) => void;
+    html: (this: ContentEditTextInstance, indent?: string) => string;
+    _keyReturn: (this: ContentEditTextInstance, ev: KeyboardEvent) => void;
     constructor: new (tagName: string, attributes: Record<string, string>, content: HTMLStringInstance) => ContentEditTextInstance;
 }
 
@@ -143,12 +144,16 @@ export interface ContentToolsVideoDialogInstance {
     _html5ManuallyToggled?: boolean;
     _videoSize?: [number, number] | null;
     _updatePreviewTimeout?: ReturnType<typeof setTimeout>;
-    mount(): unknown;
-    unmount(): unknown;
+    mount: (this: ContentToolsVideoDialogInstance) => unknown;
+    unmount: (this: ContentToolsVideoDialogInstance) => unknown;
     show(): void;
     hide(): void;
-    preview(url: string, options?: { html5?: boolean; mimeType?: string | null }): HTMLElement | null;
-    clearPreview(): unknown;
+    preview: (
+        this: ContentToolsVideoDialogInstance,
+        url: string,
+        options?: { html5?: boolean; mimeType?: string | null }
+    ) => HTMLElement | null;
+    clearPreview: (this: ContentToolsVideoDialogInstance) => unknown;
     save(): boolean;
     _updateVideoPreview(): void;
     _addDOMEventListeners(): void;
@@ -211,8 +216,8 @@ declare global {
         LANGUAGE: string;
         _(key: string): string;
         addTranslations(language: string, translations: Record<string, string>): void;
-        addCSSClass(el: HTMLElement, cls: string): void;
-        removeCSSClass(el: HTMLElement, cls: string): void;
+        addCSSClass: (this: void, el: HTMLElement, cls: string) => void;
+        removeCSSClass: (this: void, el: HTMLElement, cls: string) => void;
         TagNames: {
             get(): {
                 register(cls: unknown, ...tagNames: string[]): void;
@@ -226,10 +231,10 @@ declare global {
         };
         Element: {
             prototype: {
-                blur(this: ContentEditNode): unknown;
-                hasCSSClass(this: ContentEditNode, cls: string): boolean;
-                addCSSClass(this: ContentEditNode, cls: string): unknown;
-                removeCSSClass(this: ContentEditNode, cls: string): unknown;
+                blur: (this: ContentEditNode) => unknown;
+                hasCSSClass: (this: ContentEditNode, cls: string) => boolean;
+                addCSSClass: (this: ContentEditNode, cls: string) => unknown;
+                removeCSSClass: (this: ContentEditNode, cls: string) => unknown;
             };
         };
         Static: new (tagName: string, attributes?: Record<string, string>, content?: string) => ContentEditNode;

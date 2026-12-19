@@ -40,6 +40,9 @@ jobs:
       - name: Typecheck TypeScript
         run: bun run typecheck
 
+      - name: Lint TypeScript
+        run: bun run lint
+
       - name: Verify bundle is up to date
         run: |
           bun run build

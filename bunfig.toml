@@ -1,0 +1,4 @@
+[lint]
+typeAware = true
+# The built bundle is generated from resources/ts.
+ignorePatterns = ["assets/**"]
