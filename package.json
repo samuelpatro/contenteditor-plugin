@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bun build resources/ts/index.ts --outfile assets/contenteditor.js --target browser --format iife",
-    "typecheck": "bunx tsc --noEmit",
+    "typecheck": "bun check",
     "test": "bun test"
   },
   "devDependencies": {
