@@ -776,8 +776,8 @@
     for (const key of Object.keys(Parent)) {
       CustomTool[key] = Parent[key];
     }
-    const prototype = Object.create(Parent.prototype);
-    prototype.constructor = CustomTool;
+    const prototype = { constructor: CustomTool };
+    Object.setPrototypeOf(prototype, Parent.prototype);
     CustomTool.prototype = prototype;
     const tool = CustomTool;
     ContentTools.ToolShelf.stow(tool, icon);
@@ -794,20 +794,20 @@
     ContentEdit.addCSSClass = function(domElement, className) {
       const tokens = splitClassNames(className);
       if (tokens.length <= 1) {
-        return originalDomAdd.call(ContentEdit, domElement, className);
+        return originalDomAdd(domElement, className);
       }
       for (const token of tokens) {
-        originalDomAdd.call(ContentEdit, domElement, token);
+        originalDomAdd(domElement, token);
       }
     };
     const originalDomRemove = ContentEdit.removeCSSClass;
     ContentEdit.removeCSSClass = function(domElement, className) {
       const tokens = splitClassNames(className);
       if (tokens.length <= 1) {
-        return originalDomRemove.call(ContentEdit, domElement, className);
+        return originalDomRemove(domElement, className);
       }
       for (const token of tokens) {
-        originalDomRemove.call(ContentEdit, domElement, token);
+        originalDomRemove(domElement, token);
       }
     };
     const originalElHas = ContentEdit.Element.prototype.hasCSSClass;

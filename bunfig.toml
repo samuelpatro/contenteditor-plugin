@@ -2,7 +2,3 @@
 typeAware = true
 # The built bundle is generated from resources/ts.
 ignorePatterns = ["assets/**"]
-
-[lint.rules]
-# Monkey-patches save the original prototype method and call it with .call(this), which is what this rule flags (12 hits).
-"@typescript-eslint/unbound-method" = "off"
