@@ -5,6 +5,7 @@
   "scripts": {
     "build": "bun build resources/ts/index.ts --outfile assets/contenteditor.js --target browser --format iife",
     "typecheck": "bun check",
+    "lint": "bun lint --no-script",
     "test": "bun test"
   },
   "devDependencies": {
