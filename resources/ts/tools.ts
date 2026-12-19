@@ -22,8 +22,9 @@ function extendTool(
         (CustomTool as unknown as Record<string, unknown>)[key] = Parent[key];
     }
 
-    CustomTool.prototype = Object.create(Parent.prototype);
-    CustomTool.prototype.constructor = CustomTool;
+    const prototype = Object.create(Parent.prototype) as { constructor: unknown };
+    prototype.constructor = CustomTool;
+    CustomTool.prototype = prototype;
 
     const tool = CustomTool as unknown as ContentToolsToolClass;
     ContentTools.ToolShelf.stow(tool, icon);

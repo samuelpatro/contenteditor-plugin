@@ -171,7 +171,7 @@ class FakeElement {
         return this.children[0] || null;
     }
     get firstElementChild(): FakeElement | null {
-        return (this.children.find((c) => c instanceof FakeElement) as FakeElement | undefined) || null;
+        return this.children.find((c) => c instanceof FakeElement) || null;
     }
     get href() {
         return this._href;
@@ -770,7 +770,7 @@ describe('ContentTools v1.6.16 + bundled contenteditor.js integration', () => {
 
     test('ContentTools 1.6.16 Fixture.html() output unwraps cleanly to inner HTML', () => {
         const { sandbox, reg2 } = createEditorSandbox();
-        const CE = sandbox.ContentEdit as unknown as {
+        const CE = sandbox.ContentEdit as {
             Fixture: new (el: FakeElement) => { html(): string; children: Array<{ content: unknown }> };
         };
         reg2.innerHTML = 'Hello <strong>world</strong>';

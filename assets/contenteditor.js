@@ -776,8 +776,9 @@
     for (const key of Object.keys(Parent)) {
       CustomTool[key] = Parent[key];
     }
-    CustomTool.prototype = Object.create(Parent.prototype);
-    CustomTool.prototype.constructor = CustomTool;
+    const prototype = Object.create(Parent.prototype);
+    prototype.constructor = CustomTool;
+    CustomTool.prototype = prototype;
     const tool = CustomTool;
     ContentTools.ToolShelf.stow(tool, icon);
     tool.label = label;
