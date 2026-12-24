@@ -1089,6 +1089,7 @@
   editor.addEventListener("saved", function(ev) {
     editor.busy(true);
     const regions = ev.detail().regions;
+    const saves = [];
     for (const name of Object.keys(regions)) {
       const regionElement = findRegionElement(name);
       if (!regionElement) {
@@ -1099,17 +1100,14 @@
         continue;
       }
       const content = regionElement.hasAttribute("data-fixture") ? unwrapFixtureHtml(regions[name], regionElement.tagName) : regions[name];
-      oc.ajax(component, {
+      saves.push(Promise.resolve(oc.ajax(component, {
         data: {
           file: name,
           content
         }
-      });
+      })));
     }
-    new ContentTools.FlashUI("ok");
-    setTimeout(() => {
-      editor.busy(false);
-    }, 600);
+    Promise.all(saves).then(() => new ContentTools.FlashUI("ok"), () => new ContentTools.FlashUI("no")).finally(() => editor.busy(false));
   });
   var defaultTools = null;
   ContentEdit.Root.get().bind("focus", (element) => {

@@ -35,6 +35,7 @@ ContentTools.IMAGE_UPLOADER = imageUploader;
 editor.addEventListener<{ regions: Record<string, string> }>('saved', function (ev) {
     editor.busy(true);
     const regions = ev.detail().regions;
+    const saves: Promise<unknown>[] = [];
 
     for (const name of Object.keys(regions)) {
         const regionElement = findRegionElement(name);
@@ -49,18 +50,24 @@ editor.addEventListener<{ regions: Record<string, string> }>('saved', function (
             ? unwrapFixtureHtml(regions[name], regionElement.tagName)
             : regions[name];
 
-        oc.ajax(component, {
-            data: {
-                file: name,
-                content,
-            },
-        });
+        saves.push(
+            Promise.resolve(
+                oc.ajax(component, {
+                    data: {
+                        file: name,
+                        content,
+                    },
+                })
+            )
+        );
     }
 
-    new ContentTools.FlashUI('ok');
-    setTimeout(() => {
-        editor.busy(false);
-    }, 600);
+    Promise.all(saves)
+        .then(
+            () => new ContentTools.FlashUI('ok'),
+            () => new ContentTools.FlashUI('no')
+        )
+        .finally(() => editor.busy(false));
 });
 
 /*
