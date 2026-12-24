@@ -594,11 +594,24 @@ namespace {
     $comp2->onRun();
     assertSame(0, count($comp2->renderedPartials), 'Second instance skips duplicate @scripts.htm');
 
-    // Empty file guard in onSave()
+    // onSave refuses an empty file name and a non-editor, so the editor reports the failure
     $beforeCount = count(TestState::$contentFiles);
+    $saveError = function (ContentEditor $comp): ?string {
+        try {
+            $comp->onSave();
+        } catch (\ApplicationException $e) {
+            return $e->getMessage();
+        }
+        return null;
+    };
     TestState::$post = ['file' => '   ', 'content' => '<p>bad</p>'];
-    $comp1->onSave();
-    assertSame($beforeCount, count(TestState::$contentFiles), 'onSave ignores empty file name');
+    assertSame('cms::lang.cms_object.file_name_required', $saveError($comp1), 'onSave rejects empty file name');
+    TestState::$backendUser = null;
+    TestState::$post = ['file' => 'shared.htm', 'content' => '<p>bad</p>'];
+    assertSame('backend::lang.page.access_denied.label', $saveError($comp1), 'onSave rejects a non-editor');
+    TestState::$backendUser = $editorUser;
+    assertSame($beforeCount, count(TestState::$contentFiles), 'Refused saves write nothing');
+    assertSame('Shared Text', TestState::$contentFiles['shared.htm'], 'Refused save leaves the file');
 
     // Valid save updates content & clears cache
     TestState::$cache['contenteditor::content-shared.htm'] = 'stale';

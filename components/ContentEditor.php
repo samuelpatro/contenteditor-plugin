@@ -2,6 +2,7 @@
 
 namespace Samuell\ContentEditor\Components;
 
+use ApplicationException;
 use BackendAuth;
 use Cache;
 use Cms\Classes\ComponentBase;
@@ -170,28 +171,30 @@ class ContentEditor extends ComponentBase
 
     public function onSave(): void
     {
-        if ($this->checkEditor()) {
-            $fileName = post('file');
-            if (!is_string($fileName) || trim($fileName) === '') {
-                return;
-            }
-
-            if ($load = Content::load($this->getTheme(), $fileName)) {
-                $fileContent = $load; // load existed content file
-            } else {
-                $fileContent = Content::inTheme($this->getTheme()); // create new content file if not exists
-            }
-
-            $fileContent->fill([
-                'fileName' => $fileName,
-                'markup' => post('content')
-            ]);
-
-            $fileContent->save();
-
-            // Clear cache if file was changed
-            Cache::forget('contenteditor::content-' . $fileName);
+        if (!$this->checkEditor()) {
+            throw new ApplicationException(Lang::get('backend::lang.page.access_denied.label'));
         }
+
+        $fileName = post('file');
+        if (!is_string($fileName) || trim($fileName) === '') {
+            throw new ApplicationException(Lang::get('cms::lang.cms_object.file_name_required'));
+        }
+
+        if ($load = Content::load($this->getTheme(), $fileName)) {
+            $fileContent = $load; // load existed content file
+        } else {
+            $fileContent = Content::inTheme($this->getTheme()); // create new content file if not exists
+        }
+
+        $fileContent->fill([
+            'fileName' => $fileName,
+            'markup' => post('content')
+        ]);
+
+        $fileContent->save();
+
+        // Clear cache if file was changed
+        Cache::forget('contenteditor::content-' . $fileName);
     }
 
     public function getFile(array $variables = []): mixed

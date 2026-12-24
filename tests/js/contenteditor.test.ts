@@ -348,7 +348,7 @@ class FakeFormData {
     }
 }
 
-function createEditorSandbox() {
+function createEditorSandbox(ajaxResult: () => unknown = () => undefined) {
     const ajaxCalls: Array<{ comp: string; opts: { data: { file: string; content: string } } }> = [];
     const xhrLog: Array<{ method: string; url: string; headers: Record<string, string>; body: FakeFormData | undefined }> = [];
     let nextXhrHandler: ((req: FakeXHR) => { status: number; body: unknown }) | null = null;
@@ -477,6 +477,7 @@ function createEditorSandbox() {
         oc: {
             ajax(comp: string, opts: { data: { file: string; content: string } }) {
                 ajaxCalls.push({ comp, opts });
+                return ajaxResult();
             },
             useTurbo() {
                 return false;
@@ -574,6 +575,30 @@ describe('ContentTools v1.6.16 + bundled contenteditor.js integration', () => {
 
         CE.Root.get().trigger('focus', makeMockElem(reg1, false));
         expect(ed.toolbox().tools()).toEqual([['bold', 'italic', 'link'], ['undo', 'redo', 'remove']]);
+    });
+
+    test('save flashes ok only after every region saved, and no when one fails', async () => {
+        const cases: Array<[() => unknown, string]> = [
+            [() => Promise.resolve({}), 'ok'],
+            [() => Promise.reject(new Error('Access Denied')), 'no'],
+        ];
+        for (const [ajaxResult, expected] of cases) {
+            const { sandbox } = createEditorSandbox(ajaxResult);
+            const flashes: string[] = [];
+            (sandbox.ContentTools as { FlashUI: unknown }).FlashUI = function (modifier: string) {
+                flashes.push(modifier);
+            };
+            const ed = sandbox.editor as ContentToolsEditorApp;
+
+            ed.dispatchEvent(
+                ed.createEvent('saved', {
+                    regions: { 'sk/hero/body.htm': '<p>Updated body</p>', 'title.htm': '<h2>Title</h2>' },
+                })
+            );
+            expect(flashes).toEqual([]);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(flashes).toEqual([expected]);
+        }
     });
 
     test('allow empty paragraphs keeps empty <p> attached and serializes <br>', () => {
