@@ -4,7 +4,6 @@ namespace Samuell\ContentEditor\Components;
 
 use ApplicationException;
 use BackendAuth;
-use Cache;
 use Cms\Classes\ComponentBase;
 use Cms\Classes\Content;
 use File;
@@ -151,15 +150,7 @@ class ContentEditor extends ComponentBase
                 return $this->renderPartial('@default.htm');
             }
 
-            if (!empty($variables)) {
-                $content = $this->getFile($variables);
-            } else {
-                $content = Cache::remember('contenteditor::content-' . $this->file, now()->addHours(24), function () {
-                    return $this->getFile();
-                });
-            }
-
-            return $this->renderPartial('@render.htm', ['content' => $content]);
+            return $this->renderPartial('@render.htm', ['content' => $this->getFile($variables)]);
         } finally {
             if ($this->defaultProperties !== null) {
                 parent::setProperties($this->defaultProperties);
@@ -192,9 +183,6 @@ class ContentEditor extends ComponentBase
         ]);
 
         $fileContent->save();
-
-        // Clear cache if file was changed
-        Cache::forget('contenteditor::content-' . $fileName);
     }
 
     public function getFile(array $variables = []): mixed
@@ -222,8 +210,6 @@ class ContentEditor extends ComponentBase
             'markup' => $markup,
         ]);
         $fileContent->save();
-
-        Cache::forget('contenteditor::content-' . $this->file);
 
         return $this->renderContent($this->file, $variables);
     }

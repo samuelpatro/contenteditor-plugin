@@ -613,12 +613,10 @@ namespace {
     assertSame($beforeCount, count(TestState::$contentFiles), 'Refused saves write nothing');
     assertSame('Shared Text', TestState::$contentFiles['shared.htm'], 'Refused save leaves the file');
 
-    // Valid save updates content & clears cache
-    TestState::$cache['contenteditor::content-shared.htm'] = 'stale';
+    // Valid save updates content
     TestState::$post = ['file' => 'shared.htm', 'content' => 'Updated Shared'];
     $comp1->onSave();
     assertSame('Updated Shared', TestState::$contentFiles['shared.htm'], 'onSave writes content');
-    assertTrue(!Cache::has('contenteditor::content-shared.htm'), 'onSave clears cache');
     TestState::$contentFiles['shared.htm'] = 'Shared Text';
 
     // Multi-block isolation & raw cache + id/class wrapper consistency (#112, #83, #14)
@@ -629,6 +627,11 @@ namespace {
     assertSame('Shared Text', $renderTag($comp, ['file' => 'shared.htm']), 'Plain block does not inherit previous fixture, id, class, or folder');
     assertSame('', $comp->folder, 'folder property resets cleanly between blocks (#14)');
     assertSame(3, $comp->renderCount, 'renderCount increments');
+
+    // A content file changed outside the editor (backend, deploy) renders at once
+    TestState::$contentFiles['shared.htm'] = 'Edited in backend';
+    assertSame('Edited in backend', $renderTag($comp, ['file' => 'shared.htm']), 'Render reads the current file, not a 24h copy');
+    TestState::$contentFiles['shared.htm'] = 'Shared Text';
 
     // Variables forwarding & non-leakage
     assertSame('<p>Hello John from Bratislava!</p>', $renderTag($comp, ['file' => 'welcome.htm', 'name' => 'John', 'city' => 'Bratislava']), 'Variables substituted');
